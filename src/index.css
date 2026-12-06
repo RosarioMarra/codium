@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+
+html, body, #root { height: 100%; }
+body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+
+/* Markdown */
+.prose-codium { @apply text-sm leading-relaxed text-zinc-300; }
+.prose-codium h1 { @apply mt-4 mb-2 text-xl font-bold text-zinc-100; }
+.prose-codium h2 { @apply mt-4 mb-2 text-lg font-semibold text-zinc-100; }
+.prose-codium h3 { @apply mt-3 mb-1.5 font-semibold text-zinc-100; }
+.prose-codium p { @apply my-2; }
+.prose-codium ul { @apply my-2 list-disc pl-5; }
+.prose-codium ol { @apply my-2 list-decimal pl-5; }
+.prose-codium code { @apply rounded bg-zinc-800 px-1 py-0.5 font-mono text-[0.85em] text-indigo-300; }
+.prose-codium pre { @apply my-3 overflow-auto rounded-lg bg-zinc-950 p-3 border border-zinc-800; }
+.prose-codium pre code { @apply bg-transparent p-0 text-zinc-200; }
+.prose-codium a { @apply text-indigo-400 underline; }
+.prose-codium blockquote { @apply border-l-2 border-zinc-700 pl-3 text-zinc-400; }
+
+/* Cursori remoti y-monaco: i colori per client sono iniettati dinamicamente */
+.yRemoteSelection { opacity: 0.35; }
+.yRemoteSelectionHead { position: absolute; box-sizing: border-box; height: 100%; border-left: 2px solid; }
