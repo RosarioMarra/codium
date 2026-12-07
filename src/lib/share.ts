@@ -1,132 +1,106 @@
-import { getData, now, replaceAll, uid, update, type Data } from './store';
-import type { Announcement, ClassRow, Exercise, Submission, Workspace } from './types';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import type { TemplateFile } from './templates';
 
-/**
- * Senza server, classi, consegne e progetti viaggiano come "pacchetti" JSON:
- * si copiano/incollano (o si salvano su file) e si importano nell'app di un altro utente.
- */
-type Pkg =
-  | { kind: 'codium-class'; v: 1; class: ClassRow; announcements: Announcement[]; exercises: Exercise[]; exportedAt: string }
-  | { kind: 'codium-submissions'; v: 1; classId: string; studentId: string; studentName: string; submissions: Submission[]; exportedAt: string }
-  | { kind: 'codium-project'; v: 1; workspace: Workspace; exportedAt: string }
-  | { kind: 'codium-backup'; v: 1; data: Data; exportedAt: string };
+export interface SharedProject { name: string; language: string; entry: string | null; files: TemplateFile[] }
 
-const stringify = (p: Pkg) => JSON.stringify(p, null, 1);
+const b64url = (u: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-/** Pacchetto classe per gli studenti: senza soluzioni e senza test nascosti. */
-export function exportClassForStudents(classId: string): string {
-  const d = getData();
-  const cls = d.classes.find((c) => c.id === classId)!;
-  return stringify({
-    kind: 'codium-class',
-    v: 1,
-    class: { ...cls, myRole: 'student' },
-    announcements: d.announcements.filter((a) => a.classId === classId),
-    exercises: d.exercises
-      .filter((e) => e.classId === classId && e.published)
-      .map(({ solution: _s, ...e }) => ({ ...e, tests: e.tests.filter((t) => !t.is_hidden) })),
-    exportedAt: now(),
-  });
+async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream) {
+  const out = new Response(new Blob([data as BlobPart]).stream().pipeThrough(stream));
+  return new Uint8Array(await out.arrayBuffer());
 }
 
-/** Copia completa per un altro docente (con soluzioni e test nascosti). */
-export function exportClassForTeachers(classId: string): string {
-  const d = getData();
-  const cls = d.classes.find((c) => c.id === classId)!;
-  return stringify({
-    kind: 'codium-class',
-    v: 1,
-    class: { ...cls, myRole: 'teacher' },
-    announcements: d.announcements.filter((a) => a.classId === classId),
-    exercises: d.exercises.filter((e) => e.classId === classId),
-    exportedAt: now(),
-  });
+/** Codifica un progetto in un link (compresso, nessun server). */
+export async function encodeShare(p: SharedProject): Promise<string> {
+  const json = JSON.stringify({ n: p.name, l: p.language, e: p.entry, f: p.files.map((f) => [f.path, f.content]) });
+  const z = await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'));
+  return b64url(z);
 }
 
-export function exportMySubmissions(classId: string): string {
-  const d = getData();
-  const me = d.profile!;
-  return stringify({
-    kind: 'codium-submissions',
-    v: 1,
-    classId,
-    studentId: me.id,
-    studentName: me.name,
-    submissions: d.submissions.filter((s) => s.classId === classId && s.studentId === me.id),
-    exportedAt: now(),
-  });
+export async function decodeShare(s: string): Promise<SharedProject> {
+  const raw = await pipe(fromB64url(s), new DecompressionStream('deflate-raw'));
+  const j = JSON.parse(new TextDecoder().decode(raw));
+  return { name: String(j.n ?? 'Progetto condiviso'), language: String(j.l ?? 'python'), entry: j.e ?? null, files: (j.f as [string, string][]).map(([path, content]) => ({ path, content })) };
 }
 
-export function exportWorkspace(id: string): string {
-  const ws = getData().workspaces.find((w) => w.id === id)!;
-  const { yState: _y, ...rest } = ws;
-  return stringify({ kind: 'codium-project', v: 1, workspace: rest, exportedAt: now() });
+export function shareUrl(code: string) {
+  return `${location.origin}${location.pathname}#/s/${code}`;
 }
 
-export function exportBackup(): string {
-  return stringify({ kind: 'codium-backup', v: 1, data: getData(), exportedAt: now() });
+export function zipFiles(files: TemplateFile[], root = ''): Uint8Array {
+  const entries: Record<string, Uint8Array> = {};
+  for (const f of files) entries[(root ? root + '/' : '') + f.path] = strToU8(f.content);
+  return zipSync(entries, { level: 6 });
 }
 
-export interface ImportResult {
-  message: string;
-  goTo?: string;
-}
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|bmp|pdf|zip|gz|tar|7z|rar|exe|dll|so|dylib|class|jar|wasm|mp3|mp4|mov|avi|ogg|wav|woff2?|ttf|otf|eot|pyc|o|a|bin|db|sqlite)$/i;
+export const isProbablyText = (path: string) => !BINARY_EXT.test(path);
+export const IGNORED_DIRS = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next', '.idea', '.vscode', 'target', '.DS_Store']);
+const ignored = (path: string) => path.split('/').some((seg) => IGNORED_DIRS.has(seg));
 
-export function importPackage(text: string): ImportResult {
-  let p: Pkg;
-  try {
-    p = JSON.parse(text);
-  } catch {
-    throw new Error('Il testo incollato non è un pacchetto Codium valido.');
+export function unzipFiles(data: Uint8Array): TemplateFile[] {
+  const out: TemplateFile[] = [];
+  const all = unzipSync(data);
+  for (const [path, bytes] of Object.entries(all)) {
+    if (path.endsWith('/') || !isProbablyText(path) || ignored(path) || bytes.length > 2_000_000) continue;
+    out.push({ path, content: strFromU8(bytes) });
   }
-  switch (p?.kind) {
-    case 'codium-class': {
-      let added = 0;
-      update((d) => {
-        const existing = d.classes.find((c) => c.id === p.class.id);
-        const myRole = existing?.myRole ?? p.class.myRole;
-        d.classes = [...d.classes.filter((c) => c.id !== p.class.id), { ...p.class, myRole, archived: false, updatedAt: now() }];
-        d.announcements = [...d.announcements.filter((a) => a.classId !== p.class.id), ...p.announcements];
-        for (const ex of p.exercises) {
-          const old = d.exercises.find((e) => e.id === ex.id);
-          if (!old) added++;
-          // il docente non perde soluzioni e test nascosti se reimporta un pacchetto per studenti
-          const merged: Exercise =
-            old && myRole === 'teacher'
-              ? { ...ex, solution: old.solution ?? ex.solution, tests: ex.tests.length >= old.tests.length ? ex.tests : old.tests }
-              : ex;
-          d.exercises = [...d.exercises.filter((e) => e.id !== ex.id), merged];
-        }
-      });
-      return { message: `Classe "${p.class.name}" importata (${p.exercises.length} esercizi, ${added} nuovi).`, goTo: `/classes/${p.class.id}` };
-    }
-    case 'codium-submissions': {
-      const d = getData();
-      const cls = d.classes.find((c) => c.id === p.classId);
-      if (!cls) throw new Error('Questa consegna appartiene a una classe che non è presente in questo browser.');
-      if (cls.myRole !== 'teacher') throw new Error('Solo il docente della classe può importare le consegne degli studenti.');
-      update((dd) => {
-        for (const s of p.submissions) {
-          const old = dd.submissions.find((x) => x.id === s.id);
-          // conserva voto e feedback già assegnati dal docente
-          const merged = old ? { ...s, grade: old.grade, feedback: old.feedback, gradedAt: old.gradedAt } : s;
-          dd.submissions = [...dd.submissions.filter((x) => x.id !== s.id), merged];
-        }
-      });
-      return { message: `Importate ${p.submissions.length} consegne di ${p.studentName}.`, goTo: `/classes/${p.classId}` };
-    }
-    case 'codium-project': {
-      const id = uid();
-      update((d) => {
-        d.workspaces.push({ ...p.workspace, id, name: p.workspace.name, createdAt: now(), updatedAt: now(), yState: undefined });
-      });
-      return { message: `Progetto "${p.workspace.name}" importato.`, goTo: `/workspaces/${id}` };
-    }
-    case 'codium-backup': {
-      replaceAll(p.data);
-      return { message: 'Backup ripristinato.', goTo: '/' };
-    }
-    default:
-      throw new Error('Tipo di pacchetto non riconosciuto.');
+  return stripCommonRoot(out);
+}
+
+/** Se tutti i file stanno in un'unica cartella, la rimuove. */
+export function stripCommonRoot(files: TemplateFile[]): TemplateFile[] {
+  if (!files.length) return files;
+  const first = files[0].path.split('/')[0];
+  if (files.every((f) => f.path.includes('/') && f.path.split('/')[0] === first)) {
+    return files.map((f) => ({ ...f, path: f.path.slice(first.length + 1) }));
   }
+  return files;
+}
+
+export function download(name: string, data: BlobPart, type = 'application/octet-stream') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** Legge file caricati (input o trascinamento), anche intere cartelle. */
+export async function readDropped(items: DataTransferItemList | null, files: FileList | null): Promise<TemplateFile[]> {
+  const out: TemplateFile[] = [];
+  const readFile = async (file: File, path: string) => {
+    if (ignored(path) || file.size > 2_000_000) return;
+    if (/\.zip$/i.test(path)) {
+      out.push(...unzipFiles(new Uint8Array(await file.arrayBuffer())));
+      return;
+    }
+    if (isProbablyText(path)) out.push({ path, content: await file.text() });
+  };
+  const entries = items ? [...items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[] : [];
+  if (entries.length) {
+    const walk = async (entry: FileSystemEntry, prefix: string): Promise<void> => {
+      if (entry.isFile) {
+        const f = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
+        await readFile(f, prefix + entry.name);
+      } else if (entry.isDirectory) {
+        if (IGNORED_DIRS.has(entry.name)) return;
+        const reader = (entry as FileSystemDirectoryEntry).createReader();
+        let batch: FileSystemEntry[];
+        do {
+          batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+          for (const e of batch) await walk(e, prefix + entry.name + '/');
+        } while (batch.length);
+      }
+    };
+    for (const e of entries) await walk(e, '');
+    return out;
+  }
+  for (const f of files ? [...files] : []) await readFile(f, (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name);
+  return stripCommonRoot(out);
 }

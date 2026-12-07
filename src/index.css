@@ -1,22 +1,93 @@
 @import 'tailwindcss';
 
+@theme inline {
+  --color-ide-bg: var(--ide-bg);
+  --color-ide-side: var(--ide-side);
+  --color-ide-bar: var(--ide-bar);
+  --color-ide-panel: var(--ide-panel);
+  --color-ide-raised: var(--ide-raised);
+  --color-ide-border: var(--ide-border);
+  --color-ide-fg: var(--ide-fg);
+  --color-ide-muted: var(--ide-muted);
+  --color-ide-dim: var(--ide-dim);
+  --color-ide-hover: var(--ide-hover);
+  --color-ide-active: var(--ide-active);
+  --color-ide-accent: var(--ide-accent);
+  --color-ide-accent-fg: var(--ide-accent-fg);
+  --color-ide-input: var(--ide-input);
+  --color-ide-ok: var(--ide-ok);
+  --color-ide-warn: var(--ide-warn);
+  --color-ide-err: var(--ide-err);
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root, [data-theme='dark'] {
+  color-scheme: dark;
+  --ide-bg: #16171d; --ide-side: #1b1c23; --ide-bar: #121318; --ide-panel: #16171d; --ide-raised: #23242d;
+  --ide-border: #2a2c36; --ide-fg: #e4e5ec; --ide-muted: #9a9cab; --ide-dim: #626474; --ide-hover: #262833;
+  --ide-active: #2f3140; --ide-accent: #7c7ff5; --ide-accent-fg: #ffffff; --ide-input: #111218;
+  --ide-ok: #34d399; --ide-warn: #fbbf24; --ide-err: #f87171;
+}
+[data-theme='midnight'] {
+  color-scheme: dark;
+  --ide-bg: #0b1020; --ide-side: #0e1427; --ide-bar: #080c19; --ide-panel: #0b1020; --ide-raised: #151d36;
+  --ide-border: #1c2543; --ide-fg: #dbe3ff; --ide-muted: #8a96bd; --ide-dim: #56628a; --ide-hover: #18213d;
+  --ide-active: #212c52; --ide-accent: #8b9cff; --ide-accent-fg: #0b1020; --ide-input: #070b16;
+  --ide-ok: #6ee7b7; --ide-warn: #fcd34d; --ide-err: #fb7185;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --ide-bg: #ffffff; --ide-side: #f6f7f9; --ide-bar: #eceef2; --ide-panel: #ffffff; --ide-raised: #ffffff;
+  --ide-border: #dfe2e8; --ide-fg: #1f2330; --ide-muted: #5c6274; --ide-dim: #959aab; --ide-hover: #e9ebf0;
+  --ide-active: #dfe3ec; --ide-accent: #5b5ff0; --ide-accent-fg: #ffffff; --ide-input: #ffffff;
+  --ide-ok: #059669; --ide-warn: #b45309; --ide-err: #dc2626;
+}
+[data-theme='hc'] {
+  color-scheme: dark;
+  --ide-bg: #000000; --ide-side: #000000; --ide-bar: #000000; --ide-panel: #000000; --ide-raised: #0a0a0a;
+  --ide-border: #6fc3df; --ide-fg: #ffffff; --ide-muted: #e0e0e0; --ide-dim: #b0b0b0; --ide-hover: #1a1a1a;
+  --ide-active: #0f3a4a; --ide-accent: #f38518; --ide-accent-fg: #000000; --ide-input: #000000;
+  --ide-ok: #89d185; --ide-warn: #ffd700; --ide-err: #ff6b6b;
+}
+
 html, body, #root { height: 100%; }
-body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+body {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--ide-bg); color: var(--ide-fg);
+  -webkit-font-smoothing: antialiased;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--ide-active) transparent; }
+::selection { background: color-mix(in srgb, var(--ide-accent) 35%, transparent); }
 
 /* Markdown */
-.prose-codium { @apply text-sm leading-relaxed text-zinc-300; }
-.prose-codium h1 { @apply mt-4 mb-2 text-xl font-bold text-zinc-100; }
-.prose-codium h2 { @apply mt-4 mb-2 text-lg font-semibold text-zinc-100; }
-.prose-codium h3 { @apply mt-3 mb-1.5 font-semibold text-zinc-100; }
-.prose-codium p { @apply my-2; }
-.prose-codium ul { @apply my-2 list-disc pl-5; }
-.prose-codium ol { @apply my-2 list-decimal pl-5; }
-.prose-codium code { @apply rounded bg-zinc-800 px-1 py-0.5 font-mono text-[0.85em] text-indigo-300; }
-.prose-codium pre { @apply my-3 overflow-auto rounded-lg bg-zinc-950 p-3 border border-zinc-800; }
-.prose-codium pre code { @apply bg-transparent p-0 text-zinc-200; }
-.prose-codium a { @apply text-indigo-400 underline; }
-.prose-codium blockquote { @apply border-l-2 border-zinc-700 pl-3 text-zinc-400; }
+.prose-codium { font-size: 0.9rem; line-height: 1.7; color: var(--ide-fg); }
+.prose-codium h1 { margin: 1rem 0 .5rem; font-size: 1.6rem; font-weight: 700; border-bottom: 1px solid var(--ide-border); padding-bottom: .3rem; }
+.prose-codium h2 { margin: 1rem 0 .5rem; font-size: 1.25rem; font-weight: 600; border-bottom: 1px solid var(--ide-border); padding-bottom: .2rem; }
+.prose-codium h3 { margin: .8rem 0 .4rem; font-weight: 600; }
+.prose-codium p { margin: .5rem 0; }
+.prose-codium ul { margin: .5rem 0; list-style: disc; padding-left: 1.4rem; }
+.prose-codium ol { margin: .5rem 0; list-style: decimal; padding-left: 1.4rem; }
+.prose-codium code { border-radius: 4px; background: var(--ide-raised); padding: .1rem .3rem; font-family: var(--font-mono); font-size: .85em; }
+.prose-codium pre { margin: .75rem 0; overflow: auto; border-radius: 8px; background: var(--ide-input); padding: .75rem; border: 1px solid var(--ide-border); }
+.prose-codium pre code { background: transparent; padding: 0; }
+.prose-codium a { color: var(--ide-accent); text-decoration: underline; }
+.prose-codium blockquote { border-left: 3px solid var(--ide-border); padding-left: .8rem; color: var(--ide-muted); }
+.prose-codium table { border-collapse: collapse; margin: .75rem 0; }
+.prose-codium th, .prose-codium td { border: 1px solid var(--ide-border); padding: .3rem .6rem; }
+.prose-codium img { max-width: 100%; }
+.prose-codium hr { border-color: var(--ide-border); margin: 1rem 0; }
 
-/* Cursori remoti y-monaco: i colori per client sono iniettati dinamicamente */
+/* Cursori remoti y-monaco */
 .yRemoteSelection { opacity: 0.35; }
 .yRemoteSelectionHead { position: absolute; box-sizing: border-box; height: 100%; border-left: 2px solid; }
+
+/* Maniglie dei pannelli ridimensionabili */
+.resize-h { width: 1px; background: var(--ide-border); position: relative; transition: background .15s; }
+.resize-v { height: 1px; background: var(--ide-border); position: relative; transition: background .15s; }
+.resize-h::after { content: ''; position: absolute; inset: 0 -3px; }
+.resize-v::after { content: ''; position: absolute; inset: -3px 0; }
+.resize-h[data-resize-handle-state='hover'], .resize-h[data-resize-handle-state='drag'],
+.resize-v[data-resize-handle-state='hover'], .resize-v[data-resize-handle-state='drag'] { background: var(--ide-accent); }
+
+@keyframes fade-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.animate-fade-in { animation: fade-in .12s ease-out; }

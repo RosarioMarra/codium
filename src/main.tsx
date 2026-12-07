@@ -5,6 +5,9 @@ import './lib/monaco';
 import './index.css';
 import App from './App';
 import { DialogProvider } from './components/dialogs';
+import { applyTheme } from './lib/settings';
+
+applyTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

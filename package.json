@@ -13,13 +13,16 @@
     "collab-server": "npx --yes @y/websocket-server"
   },
   "dependencies": {
-    "@monaco-editor/react": "^4.7.0",
+    "emmet-monaco-es": "^5.7.0",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.88.0",
     "monaco-editor": "^0.52.2",
+    "prettier": "^3.10.2",
     "pyodide": "^0.29.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^3.0.6",
     "react-router-dom": "^7.18.7",
     "sql.js": "^1.17.0",
     "sucrase": "^3.35.1",

@@ -1,7 +1,9 @@
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
-import type { ChatMessage, WsFile } from './types';
+
+export interface ChatMessage { id: string; userId: string; name: string; color: string; text: string; at: string }
+export interface WsFile { path: string; content: string }
 
 export const toB64 = (u: Uint8Array) => {
   let s = '';
@@ -35,6 +37,11 @@ export class CollabSession {
   readonly awareness = new awarenessProtocol.Awareness(this.doc);
   readonly files = this.doc.getMap<Y.Text>('files');
   readonly chat = this.doc.getArray<ChatMessage>('chat');
+  /** cartelle vuote */
+  readonly dirs = this.doc.getMap<boolean>('dirs');
+  /** nome, linguaggio, file principale */
+  readonly meta = this.doc.getMap<string>('meta');
+  connected = false;
   readonly transports: Transport[] = [];
   private bc: BroadcastChannel | null = null;
   private ws: WebsocketProvider | null = null;
@@ -47,7 +54,7 @@ export class CollabSession {
   }
 
   /** Ripristina lo stato salvato o, al primo avvio, crea i file. */
-  init(yState: string | undefined, files: WsFile[]) {
+  init(yState: string | undefined, files: WsFile[], dirs: string[] = []) {
     if (yState) {
       Y.applyUpdate(this.doc, fromB64(yState), 'load');
     } else if (files.length) {
@@ -56,12 +63,18 @@ export class CollabSession {
       const tmp = new Y.Doc();
       tmp.clientID = 0;
       const m = tmp.getMap<Y.Text>('files');
-      tmp.transact(() => files.forEach((f) => m.set(f.path, new Y.Text(f.content))));
+      const d = tmp.getMap<boolean>('dirs');
+      tmp.transact(() => {
+        files.forEach((f) => m.set(f.path, new Y.Text(f.content)));
+        dirs.forEach((p) => d.set(p, true));
+      });
       Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(tmp), 'load');
     }
   }
 
   connect() {
+    if (this.connected) return;
+    this.connected = true;
     // 1) schede dello stesso browser
     if ('BroadcastChannel' in window) {
       const bc = new BroadcastChannel(`codium-collab:${this.room}`);
@@ -126,15 +139,46 @@ export class CollabSession {
     return [...this.files.keys()].sort();
   }
 
-  snapshot(): { files: WsFile[]; yState: string } {
+  snapshot(): { files: WsFile[]; dirs: string[]; yState: string } {
     return {
       files: this.paths().map((p) => ({ path: p, content: this.files.get(p)!.toString() })),
+      dirs: [...this.dirs.keys()].sort(),
       yState: toB64(Y.encodeStateAsUpdate(this.doc)),
     };
   }
 
   addFile(path: string, content = '') {
     this.doc.transact(() => this.files.set(path, new Y.Text(content)));
+  }
+
+  addDir(path: string) {
+    this.dirs.set(path, true);
+  }
+
+  /** Rinomina un file o una cartella (con tutto il contenuto). */
+  renamePath(from: string, to: string) {
+    this.doc.transact(() => {
+      for (const p of [...this.files.keys()]) {
+        if (p === from || p.startsWith(from + '/')) {
+          const t = this.files.get(p)!;
+          this.files.set(to + p.slice(from.length), new Y.Text(t.toString()));
+          this.files.delete(p);
+        }
+      }
+      for (const p of [...this.dirs.keys()]) {
+        if (p === from || p.startsWith(from + '/')) {
+          this.dirs.delete(p);
+          this.dirs.set(to + p.slice(from.length), true);
+        }
+      }
+    });
+  }
+
+  deletePath(path: string) {
+    this.doc.transact(() => {
+      for (const p of [...this.files.keys()]) if (p === path || p.startsWith(path + '/')) this.files.delete(p);
+      for (const p of [...this.dirs.keys()]) if (p === path || p.startsWith(path + '/')) this.dirs.delete(p);
+    });
   }
 
   renameFile(from: string, to: string) {
@@ -153,6 +197,11 @@ export class CollabSession {
   sendChat(msg: ChatMessage) {
     this.chat.push([msg]);
     if (this.chat.length > 300) this.chat.delete(0, this.chat.length - 300);
+  }
+
+  setUser(name: string) {
+    const cur = this.awareness.getLocalState()?.user as { id: string; color: string } | undefined;
+    if (cur) this.awareness.setLocalStateField('user', { ...cur, name });
   }
 
   setActiveFile(path: string | undefined) {

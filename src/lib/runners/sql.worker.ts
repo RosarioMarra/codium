@@ -1,27 +1,47 @@
 /// <reference lib="webworker" />
-// Esegue SQL (SQLite) nel browser con sql.js. Output nel formato della CLI sqlite3: colonne separate da "|".
-import initSqlJs from 'sql.js';
+// Esegue SQL (SQLite) nel browser con sql.js; i risultati diventano tabelle.
+import initSqlJs, { type Database } from 'sql.js';
+import type { WorkerIn, WorkerOut } from './protocol';
 
-self.onmessage = async (e: MessageEvent<{ code: string; wasmUrl: string }>) => {
-  const { code, wasmUrl } = e.data;
-  const start = performance.now();
-  try {
-    const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-    const db = new SQL.Database();
-    let stdout = '';
-    let stderr = '';
-    let exitCode = 0;
+const post = (m: WorkerOut) => self.postMessage(m);
+let db: Database | null = null;
+let SQLp: ReturnType<typeof initSqlJs> | null = null;
+
+async function exec(sql: string, wasmUrl: string) {
+  SQLp ??= initSqlJs({ locateFile: () => wasmUrl });
+  const SQL = await SQLp;
+  db ??= new SQL.Database();
+  const res = db.exec(sql);
+  for (const r of res) post({ t: 'table', columns: r.columns, rows: r.values });
+  return res.length;
+}
+
+let wasm = '';
+self.onmessage = async (e: MessageEvent<WorkerIn>) => {
+  const m = e.data;
+  if (m.t === 'run') {
+    wasm = m.wasmUrl!;
+    const start = performance.now();
+    db?.close();
+    db = null;
+    let code = 0;
     try {
-      for (const res of db.exec(code)) {
-        for (const row of res.values) stdout += row.map((v) => (v === null ? '' : String(v))).join('|') + '\n';
-      }
+      const main = m.files.find((f) => f.path === m.entry)?.content ?? '';
+      const n = await exec(main, wasm);
+      const changes = db!.getRowsModified();
+      if (!n) post({ t: 'sys', s: `Eseguito. Righe modificate dall'ultima istruzione: ${changes}\n` });
     } catch (ex) {
-      exitCode = 1;
-      stderr = `Errore SQL: ${(ex as Error).message}\n`;
+      code = 1;
+      post({ t: 'err', s: `Errore SQL: ${(ex as Error).message}\n` });
     }
-    db.close();
-    self.postMessage({ stdout, stderr, exitCode, timeMs: Math.round(performance.now() - start) });
-  } catch (ex) {
-    self.postMessage({ stdout: '', stderr: `Impossibile avviare SQLite: ${(ex as Error).message}\n`, exitCode: 1, timeMs: 0 });
+    post({ t: 'done', code, ms: Math.round(performance.now() - start) });
+  } else if (m.t === 'repl') {
+    try {
+      const n = await exec(m.code, wasm || m.baseUrl!);
+      post({ t: 'repl', id: m.id, ok: true, s: n ? '' : 'OK' });
+    } catch (ex) {
+      post({ t: 'repl', id: m.id, ok: false, s: `Errore SQL: ${(ex as Error).message}` });
+    }
   }
 };
+post({ t: 'ready' });

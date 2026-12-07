@@ -1,86 +1,57 @@
-# Codium
+# Codium — IDE nel browser
 
-IDE online per imparare e insegnare a programmare: editor professionale (Monaco), 15 linguaggi,
-classi con esercizi a correzione automatica, valutazioni dei docenti ed editing collaborativo in tempo reale.
+Un IDE online moderno, ispirato a VS Code: scegli il linguaggio e programma subito.
+Nessun account e nessun database: i progetti restano nel browser o direttamente nelle cartelle del tuo computer.
 
-**Nessun database e nessun account**: tutti i dati restano nel browser (localStorage) e si scambiano come pacchetti.
+**Demo:** https://rosariomarra.github.io/codium/
 
-## Funzionalità
+## Funzioni
 
-| Area | Cosa offre |
-| --- | --- |
-| **IDE** | Editor Monaco (lo stesso di VS Code), Ctrl+Invio per eseguire, stdin e console, progetti su più file |
-| **Linguaggi nel browser** | Python (Pyodide, con import tra file), JavaScript, TypeScript, SQL (SQLite) |
-| **Altri linguaggi** | Java, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift, Bash: tramite un server di esecuzione Piston opzionale |
-| **Classi** | Creazione classi, annunci in Markdown, classifica, archiviazione, classe di esempio pronta |
-| **Esercizi** | Consegna in Markdown, codice iniziale, soluzione privata, test pubblici/nascosti con peso, scadenza, difficoltà, punti, bozze, ordinamento |
-| **Correzione** | Test eseguiti alla consegna, storico consegne, generazione dell’output atteso dalla soluzione |
-| **Valutazione** | Il docente rivede il codice, riesegue tutti i test (anche nascosti), assegna voto e feedback, esporta CSV |
-| **Collaborazione** | Sessioni live su progetti: editing simultaneo (CRDT Yjs), cursori con nome, presenza, chat |
-| **Dati** | Backup/ripristino completo, esportazione e importazione di progetti |
+- **Linguaggi**: Python, JavaScript, TypeScript, HTML/CSS/JS, SQL e Markdown girano nel browser (WebAssembly e Web Worker).
+  Java, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift e Bash hanno l'editor completo e si eseguono con un server Piston opzionale.
+- **Editor**: Monaco (lo stesso di VS Code) con IntelliSense, controllo dei tipi TS/JS tra file, Emmet per HTML/CSS,
+  parentesi colorate, sticky scroll, minimappa, multi-cursore, schede trascinabili e in anteprima, breadcrumb.
+- **Terminale interattivo**: output in streaming, `input()` interattivo (Python e JS), pulsante Stop, tabelle per i risultati SQL.
+- **Console (REPL)**: Python con le variabili dell'ultima esecuzione, JavaScript e SQLite.
+- **Problemi**: errori e avvisi di tutto il progetto, cliccabili.
+- **Anteprima live** dei siti (con viste telefono/tablet e console collegata al terminale) e dei file Markdown.
+- **Esplora risorse**: cartelle, trascinamento per spostare, caricamento di file/cartelle/ZIP, menu contestuale, file principale.
+- **Ricerca e sostituzione** in tutti i file (maiuscole, parola intera, regex, filtro file).
+- **Tavolozza comandi** (`Ctrl+Shift+P`), apertura rapida dei file (`Ctrl+P`), vai alla riga (`Ctrl+G`), modalità Zen.
+- **Formattazione** con Prettier (JS, TS, HTML, CSS, JSON, Markdown, YAML), anche al salvataggio.
+- **Cartelle del computer**: “Apri cartella” (Chrome/Edge) legge e salva i file direttamente sul disco.
+- **Condivisione**: link che contiene l'intero progetto compresso, oppure download `.zip`.
+- **Sessione live**: modifica in tempo reale con cursori colorati, partecipanti e chat.
+- **Temi**: scuro, mezzanotte, chiaro, contrasto elevato; impostazioni dell'editor personalizzabili.
+- Pacchetti Python (numpy, pandas, …) scaricati automaticamente alla prima importazione.
 
-## Come si condivide senza server
-
-| Chi | Cosa fa |
-| --- | --- |
-| Docente | *Classe → Condivisione → Esporta pacchetto studenti* (senza soluzioni né test nascosti) e lo invia agli studenti |
-| Studente | *Dashboard → Importa pacchetto*, risolve gli esercizi, poi *Condivisione → Esporta le mie consegne* |
-| Docente | *Importa consegne di uno studente*, rivede, riesegue i test nascosti e assegna il voto |
-
-I pacchetti sono testo JSON: si copiano/incollano (email, chat, registro elettronico) oppure si salvano su file.
-
-### Collaborazione in tempo reale
-
-- **Schede dello stesso browser**: funziona subito (BroadcastChannel).
-- **Dispositivi diversi**: serve un piccolo relay WebSocket senza database:
-  ```bash
-  npm run collab-server            # avvia il relay sulla porta 1234
-  ```
-  e nel `.env`: `VITE_COLLAB_WS_URL=ws://<indirizzo>:1234`.
-  Chi apre un progetto condivide il *codice sessione*; gli altri lo inseriscono in *Progetti → Entra in una sessione*.
-
-## Avvio
+## Avvio in locale
 
 ```bash
 npm install
 npm run dev
 ```
 
-La build (`npm run build`) produce in `dist/` un sito statico pubblicabile su qualsiasi hosting
-(GitHub Pages, Netlify, una cartella del server della scuola…). I runtime di Python e SQLite sono inclusi
-in `dist/runtimes`, quindi l’app non scarica nulla da CDN esterni.
+Build di produzione: `npm run build` (output in `dist/`, pubblicato su GitHub Pages dal workflow `.github/workflows/pages.yml`).
 
-### Variabili d’ambiente (tutte facoltative)
+## Opzioni (`.env`)
 
-Copia `.env.example` in `.env`:
-
-| Variabile | Uso |
+| Variabile | A cosa serve |
 | --- | --- |
-| `VITE_COLLAB_WS_URL` | relay per collaborare tra dispositivi |
-| `VITE_PISTON_URL` | server di esecuzione per i linguaggi compilati |
+| `VITE_PISTON_URL` | Server [Piston](https://github.com/engineer-man/piston) per eseguire i linguaggi compilati (`docker compose up -d`, poi `scripts/install-runtimes.sh`). |
+| `VITE_COLLAB_WS_URL` | Relay y-websocket per le sessioni live tra computer diversi (`npm run collab-server`). Senza relay la sessione funziona tra schede dello stesso browser. |
 
-### Server di esecuzione (Java, C, C++, Go, Rust, …)
+## Scorciatoie principali
 
-```bash
-docker compose up -d
-./scripts/install-runtimes.sh
-```
-
-Poi `VITE_PISTON_URL=http://localhost:2000/api/v2` nel `.env`.
-
-## Architettura
-
-```
-React + Vite + TypeScript + Tailwind
- ├─ src/lib/store.ts        dati nel localStorage (classi, esercizi, consegne, progetti)
- ├─ src/lib/share.ts        pacchetti di esportazione/importazione
- ├─ src/lib/collab.ts       Yjs su BroadcastChannel + relay y-websocket opzionale
- ├─ src/lib/runners/        Web Worker per JS/TS, Pyodide per Python, sql.js per SQL, Piston per il resto
- └─ src/lib/grading.ts      correzione automatica con test pesati
-```
-
-## Note
-
-- La correzione automatica gira nel browser dello studente: il punteggio è indicativo. Il voto definitivo lo dà il docente,
-  che riesegue la consegna anche con i test nascosti (che gli studenti non ricevono mai).
-- I dati vivono in un solo browser: usa *Profilo → Esporta backup* per non perderli.
+| Tasti | Azione |
+| --- | --- |
+| `Ctrl+Invio` / `F5` | Esegui |
+| `Shift+F5` | Interrompi |
+| `Ctrl+S` | Salva |
+| `Ctrl+P` | Vai al file |
+| `Ctrl+Shift+P` / `F1` | Tavolozza comandi |
+| `Ctrl+B` / `Ctrl+J` | Barra laterale / pannello |
+| `Ctrl+Shift+F` | Cerca nei file |
+| `Ctrl+Shift+V` | Anteprima |
+| `Shift+Alt+F` | Formatta |
+| `Alt+N` / `Alt+W` | Nuovo file / chiudi scheda |
