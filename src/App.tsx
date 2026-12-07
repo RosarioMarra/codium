@@ -1,10 +1,7 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
-import { useAuth } from './hooks/useAuth';
-import { isConfigured } from './lib/supabase';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useData } from './lib/store';
 import Layout from './components/Layout';
-import { Spinner } from './components/ui';
-import Login from './pages/Login';
+import Onboarding from './pages/Onboarding';
 import Dashboard from './pages/Dashboard';
 import ClassPage from './pages/ClassPage';
 import ExerciseEditor from './pages/ExerciseEditor';
@@ -14,23 +11,13 @@ import WorkspacePage from './pages/WorkspacePage';
 import Workspaces from './pages/Workspaces';
 import Playground from './pages/Playground';
 import ProfilePage from './pages/ProfilePage';
-import JoinPage from './pages/JoinPage';
-import SetupNeeded from './pages/SetupNeeded';
-
-function Protected({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth();
-  const loc = useLocation();
-  if (loading) return <Spinner />;
-  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
-  return <>{children}</>;
-}
 
 export default function App() {
-  if (!isConfigured) return <SetupNeeded />;
+  const profile = useData((d) => d.profile);
+  if (!profile) return <Onboarding />;
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<Protected><Layout /></Protected>}>
+      <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="classes/:classId" element={<ClassPage />} />
         <Route path="classes/:classId/exercises/new" element={<ExerciseEditor />} />
@@ -41,7 +28,6 @@ export default function App() {
         <Route path="workspaces/:workspaceId" element={<WorkspacePage />} />
         <Route path="playground" element={<Playground />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="join/:kind/:code" element={<JoinPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -69,7 +69,7 @@ export const LANGUAGES: Language[] = [
     template: `read nome\necho "Ciao, \${nome:-mondo}!"\n`,
   },
   {
-    id: 'sql', label: 'SQL (SQLite)', monaco: 'sql', piston: 'sqlite3', ext: 'sql', mainFile: 'main.sql', runner: 'remote',
+    id: 'sql', label: 'SQL (SQLite)', monaco: 'sql', piston: 'sqlite3', ext: 'sql', mainFile: 'main.sql', runner: 'browser',
     template: `CREATE TABLE studenti (id INTEGER PRIMARY KEY, nome TEXT, voto INTEGER);\nINSERT INTO studenti (nome, voto) VALUES ('Anna', 9), ('Luca', 7), ('Sara', 8);\nSELECT nome, voto FROM studenti ORDER BY voto DESC;\n`,
   },
 ];

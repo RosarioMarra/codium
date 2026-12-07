@@ -3,89 +3,84 @@
 IDE online per imparare e insegnare a programmare: editor professionale (Monaco), 15 linguaggi,
 classi con esercizi a correzione automatica, valutazioni dei docenti ed editing collaborativo in tempo reale.
 
+**Nessun database e nessun account**: tutti i dati restano nel browser (localStorage) e si scambiano come pacchetti.
+
 ## Funzionalità
 
 | Area | Cosa offre |
 | --- | --- |
-| **IDE** | Editor Monaco (lo stesso di VS Code) con evidenziazione, autocompletamento, Ctrl+Invio per eseguire, stdin e console |
-| **Linguaggi** | Python, JavaScript, TypeScript (eseguiti nel browser) · Java, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift, Bash, SQL (tramite server di esecuzione) |
-| **Classi** | Creazione classi, codice/link di iscrizione, ruoli docente/studente, annunci in tempo reale, classifica, archiviazione |
-| **Esercizi** | Consegna in Markdown, codice iniziale, soluzione di riferimento privata, casi di test (pubblici o nascosti, con peso), scadenza, difficoltà, punti, bozze |
-| **Correzione** | Test eseguiti automaticamente alla consegna, storico consegne, generazione dell’output atteso dalla soluzione |
+| **IDE** | Editor Monaco (lo stesso di VS Code), Ctrl+Invio per eseguire, stdin e console, progetti su più file |
+| **Linguaggi nel browser** | Python (Pyodide, con import tra file), JavaScript, TypeScript, SQL (SQLite) |
+| **Altri linguaggi** | Java, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift, Bash: tramite un server di esecuzione Piston opzionale |
+| **Classi** | Creazione classi, annunci in Markdown, classifica, archiviazione, classe di esempio pronta |
+| **Esercizi** | Consegna in Markdown, codice iniziale, soluzione privata, test pubblici/nascosti con peso, scadenza, difficoltà, punti, bozze, ordinamento |
+| **Correzione** | Test eseguiti alla consegna, storico consegne, generazione dell’output atteso dalla soluzione |
 | **Valutazione** | Il docente rivede il codice, riesegue tutti i test (anche nascosti), assegna voto e feedback, esporta CSV |
-| **Collaborazione** | Progetti multi-file condivisi: editing simultaneo (CRDT Yjs), cursori colorati degli altri utenti, presenza online, chat, inviti per username o codice, ruoli editor/sola lettura, fork, progetti pubblici |
-| **Playground** | Editor rapido per provare codice in qualsiasi linguaggio, salvabile come progetto |
+| **Collaborazione** | Sessioni live su progetti: editing simultaneo (CRDT Yjs), cursori con nome, presenza, chat |
+| **Dati** | Backup/ripristino completo, esportazione e importazione di progetti |
 
-## Architettura
+## Come si condivide senza server
 
-```
-React + Vite + TypeScript + Tailwind
- ├─ Monaco Editor + y-monaco      editor e binding collaborativo
- ├─ Yjs su Supabase Realtime      canale privato "ws:<id>" per ogni progetto
- ├─ Web Worker / Pyodide          esecuzione JS, TS e Python nel browser
- └─ Piston (opzionale)            esecuzione degli altri linguaggi in sandbox
-Supabase
- ├─ Auth                          email + password
- ├─ Postgres + RLS                tutte le tabelle protette da policy
- └─ Realtime                      chat, annunci, file, presenza, sync Yjs
-```
+| Chi | Cosa fa |
+| --- | --- |
+| Docente | *Classe → Condivisione → Esporta pacchetto studenti* (senza soluzioni né test nascosti) e lo invia agli studenti |
+| Studente | *Dashboard → Importa pacchetto*, risolve gli esercizi, poi *Condivisione → Esporta le mie consegne* |
+| Docente | *Importa consegne di uno studente*, rivede, riesegue i test nascosti e assegna il voto |
 
-### Database (`supabase/migrations`)
+I pacchetti sono testo JSON: si copiano/incollano (email, chat, registro elettronico) oppure si salvano su file.
 
-- `profiles` – profilo utente (creato automaticamente alla registrazione)
-- `classes`, `class_members`, `announcements`
-- `exercises`, `exercise_solutions` (solo docenti), `test_cases` (i test nascosti sono visibili solo ai docenti)
-- `submissions` – consegne con risultati dei test, punteggio, voto e feedback (solo il docente può valutare)
-- `workspaces`, `workspace_members`, `workspace_files`, `messages`
-- RPC: `join_class`, `regenerate_join_code`, `add_class_member`, `join_workspace`, `invite_to_workspace`, `fork_workspace`, `class_leaderboard`
-- Policy su `realtime.messages` perché solo i membri di un progetto possano entrare nel suo canale
+### Collaborazione in tempo reale
+
+- **Schede dello stesso browser**: funziona subito (BroadcastChannel).
+- **Dispositivi diversi**: serve un piccolo relay WebSocket senza database:
+  ```bash
+  npm run collab-server            # avvia il relay sulla porta 1234
+  ```
+  e nel `.env`: `VITE_COLLAB_WS_URL=ws://<indirizzo>:1234`.
+  Chi apre un progetto condivide il *codice sessione*; gli altri lo inseriscono in *Progetti → Entra in una sessione*.
 
 ## Avvio
 
-1. **Supabase** – crea un progetto e applica la migrazione:
-   ```bash
-   npx supabase link --project-ref <ref>
-   npx supabase db push
-   ```
-   (oppure incolla `supabase/migrations/*.sql` nell’SQL editor della dashboard).
-   In *Authentication → Providers* lascia attivo Email; per i test puoi disattivare la conferma email.
-   In *Realtime → Settings* assicurati che i canali privati siano consentiti.
+```bash
+npm install
+npm run dev
+```
 
-2. **Variabili d’ambiente**
-   ```bash
-   cp .env.example .env
-   ```
-   e inserisci URL e chiave pubblicabile del progetto.
+La build (`npm run build`) produce in `dist/` un sito statico pubblicabile su qualsiasi hosting
+(GitHub Pages, Netlify, una cartella del server della scuola…). I runtime di Python e SQLite sono inclusi
+in `dist/runtimes`, quindi l’app non scarica nulla da CDN esterni.
 
-3. **Avvio**
-   ```bash
-   npm install
-   npm run dev
-   ```
+### Variabili d’ambiente (tutte facoltative)
+
+Copia `.env.example` in `.env`:
+
+| Variabile | Uso |
+| --- | --- |
+| `VITE_COLLAB_WS_URL` | relay per collaborare tra dispositivi |
+| `VITE_PISTON_URL` | server di esecuzione per i linguaggi compilati |
 
 ### Server di esecuzione (Java, C, C++, Go, Rust, …)
-
-Python, JavaScript e TypeScript funzionano subito nel browser. Per gli altri linguaggi serve
-[Piston](https://github.com/engineer-man/piston), un esecutore di codice in sandbox:
 
 ```bash
 docker compose up -d
 ./scripts/install-runtimes.sh
 ```
 
-Imposta poi `VITE_PISTON_URL=http://localhost:2000/api/v2` (o l’indirizzo del tuo server) nel `.env`.
+Poi `VITE_PISTON_URL=http://localhost:2000/api/v2` nel `.env`.
 
-## Note di sicurezza
+## Architettura
 
-- La correzione automatica gira nel browser dello studente: il punteggio automatico è indicativo.
-  Il docente può rieseguire tutti i test (compresi quelli nascosti) e assegnare il voto definitivo,
-  che solo i docenti possono scrivere (garantito da RLS + trigger).
-- Il codice JavaScript gira in un Web Worker isolato con timeout; Python in WebAssembly (Pyodide).
+```
+React + Vite + TypeScript + Tailwind
+ ├─ src/lib/store.ts        dati nel localStorage (classi, esercizi, consegne, progetti)
+ ├─ src/lib/share.ts        pacchetti di esportazione/importazione
+ ├─ src/lib/collab.ts       Yjs su BroadcastChannel + relay y-websocket opzionale
+ ├─ src/lib/runners/        Web Worker per JS/TS, Pyodide per Python, sql.js per SQL, Piston per il resto
+ └─ src/lib/grading.ts      correzione automatica con test pesati
+```
 
-## Script
+## Note
 
-| Comando | Descrizione |
-| --- | --- |
-| `npm run dev` | server di sviluppo |
-| `npm run build` | build di produzione in `dist/` |
-| `npm run typecheck` | controllo dei tipi |
+- La correzione automatica gira nel browser dello studente: il punteggio è indicativo. Il voto definitivo lo dà il docente,
+  che riesegue la consegna anche con i test nascosti (che gli studenti non ricevono mai).
+- I dati vivono in un solo browser: usa *Profilo → Esporta backup* per non perderli.

@@ -1,72 +1,69 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Play, Send, RotateCcw, CheckCircle2, XCircle, Pencil, ClipboardCheck, EyeOff, MessageSquare } from 'lucide-react';
 import type { OnMount } from '@monaco-editor/react';
-import { supabase, errMsg } from '../lib/supabase';
-import { useAuth } from '../hooks/useAuth';
-import type { Exercise, Submission, TestCase, TestResult } from '../lib/types';
+import { now, uid, update, useData } from '../lib/store';
+import type { TestResult } from '../lib/types';
 import { getLanguage } from '../lib/languages';
 import { runCode, type RunResult } from '../lib/runners';
 import { gradeCode } from '../lib/grading';
-import { Badge, Button, DIFFICULTY_COLOR, DIFFICULTY_LABEL, ErrorBox, Spinner, formatDate } from '../components/ui';
+import { Badge, Button, DIFFICULTY_COLOR, DIFFICULTY_LABEL, Empty, ErrorBox, Spinner, formatDate } from '../components/ui';
+import { useDialog } from '../components/dialogs';
 import CodeEditor from '../components/CodeEditor';
 import OutputPanel from '../components/OutputPanel';
 import Markdown from '../components/Markdown';
 
 type LeftTab = 'desc' | 'results' | 'history';
 
+const readDraft = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+
 export default function ExerciseSolve() {
   const { exerciseId } = useParams();
-  const { session } = useAuth();
-  const uid = session!.user.id;
-  const draftKey = `codium:draft:${exerciseId}:${uid}`;
-  const [ex, setEx] = useState<Exercise | null>(null);
-  const [tests, setTests] = useState<TestCase[]>([]);
-  const [isTeacher, setIsTeacher] = useState(false);
-  const [code, setCode] = useState('');
-  const [stdin, setStdin] = useState('');
+  const me = useData((d) => d.profile)!;
+  const exercises = useData((d) => d.exercises);
+  const classes = useData((d) => d.classes);
+  const allSubs = useData((d) => d.submissions);
+  const dlg = useDialog();
+  const ex = exercises.find((e) => e.id === exerciseId);
+  const cls = classes.find((c) => c.id === ex?.classId);
+  const draftKey = `codium:draft:${exerciseId}:${me.id}`;
+  const [code, setCode] = useState(() => readDraft(draftKey) ?? ex?.starterCode ?? '');
+  const tests = ex?.tests ?? [];
+  const [stdin, setStdin] = useState(() => tests.find((t) => !t.is_hidden)?.input ?? '');
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState('');
   const [results, setResults] = useState<TestResult[] | null>(null);
-  const [history, setHistory] = useState<Submission[]>([]);
   const [tab, setTab] = useState<LeftTab>('desc');
   const [error, setError] = useState<string | null>(null);
   const runRef = useRef<() => void>(() => {});
-
-  const loadHistory = useCallback(async () => {
-    const { data } = await supabase.from('submissions').select('*').eq('exercise_id', exerciseId).eq('user_id', uid).order('created_at', { ascending: false });
-    setHistory((data as Submission[]) ?? []);
-  }, [exerciseId, uid]);
-
-  useEffect(() => {
-    (async () => {
-      const { data, error } = await supabase.from('exercises').select('*').eq('id', exerciseId).maybeSingle();
-      if (error || !data) return setError(error ? errMsg(error) : 'Esercizio non trovato.');
-      const e = data as Exercise;
-      setEx(e);
-      setCode(localStorage.getItem(draftKey) ?? e.starter_code);
-      const [{ data: tc }, { data: mem }] = await Promise.all([
-        supabase.from('test_cases').select('*').eq('exercise_id', exerciseId).order('position'),
-        supabase.from('class_members').select('role').eq('class_id', e.class_id).eq('user_id', uid).maybeSingle(),
-      ]);
-      const list = (tc as TestCase[]) ?? [];
-      setTests(list);
-      setStdin(list.find((t) => !t.is_hidden)?.input ?? '');
-      setIsTeacher(mem?.role === 'teacher');
-      void loadHistory();
-    })();
-  }, [exerciseId, draftKey, uid, loadHistory]);
+  const isTeacher = cls?.myRole === 'teacher';
+  const history = useMemo(
+    () => allSubs.filter((s) => s.exerciseId === exerciseId && s.studentId === me.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [allSubs, exerciseId, me.id],
+  );
 
   useEffect(() => {
-    if (!ex) return;
-    const t = setTimeout(() => localStorage.setItem(draftKey, code), 400);
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, code);
+      } catch {
+        /* storage pieno o non disponibile */
+      }
+    }, 400);
     return () => clearTimeout(t);
-  }, [code, draftKey, ex]);
+  }, [code, draftKey]);
+
+  if (!ex || !cls) return <div className="mx-auto max-w-3xl p-6"><Empty title="Esercizio non trovato" /></div>;
 
   const run = async () => {
-    if (!ex) return;
     setRunning(true);
     setResult(await runCode({ language: ex.language, files: [{ name: getLanguage(ex.language).mainFile, content: code }], stdin }));
     setRunning(false);
@@ -74,21 +71,25 @@ export default function ExerciseSolve() {
   runRef.current = run;
 
   const submit = async () => {
-    if (!ex) return;
+    if (!tests.length) {
+      await dlg.alert('Questo esercizio non ha casi di test.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setTab('results');
     try {
       const g = await gradeCode(ex.language, code, tests, ex.points, (d, t) => setProgress(`${d}/${t}`));
       setResults(g.results);
-      const { error } = await supabase.from('submissions').insert({
-        exercise_id: ex.id, user_id: uid, language: ex.language, code, status: g.status,
-        passed_tests: g.passed, total_tests: g.total, score: g.score, results: g.results,
+      update((d) => {
+        d.submissions.push({
+          id: uid(), exerciseId: ex.id, classId: ex.classId, studentId: me.id, studentName: me.name, language: ex.language, code,
+          status: g.status, passed: g.passed, total: g.total, score: g.score, results: g.results,
+          feedback: null, grade: null, gradedAt: null, createdAt: now(),
+        });
       });
-      if (error) throw error;
-      void loadHistory();
     } catch (e) {
-      setError(errMsg(e));
+      setError((e as Error).message);
     } finally {
       setSubmitting(false);
       setProgress('');
@@ -99,15 +100,13 @@ export default function ExerciseSolve() {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current());
   };
 
-  if (error && !ex) return <div className="mx-auto max-w-3xl p-6"><ErrorBox error={error} /></div>;
-  if (!ex) return <Spinner />;
   const lastPassed = results ? results.filter((r) => r.passed).length : 0;
   const best = history.reduce<number | null>((m, s) => Math.max(m ?? 0, s.grade ?? s.score), null);
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-2">
-        <Link to={`/classes/${ex.class_id}`} className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800"><ArrowLeft className="size-4" /></Link>
+        <Link to={`/classes/${ex.classId}`} className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800"><ArrowLeft className="size-4" /></Link>
         <h1 className="font-semibold">{ex.title}</h1>
         <Badge color="blue">{getLanguage(ex.language).label}</Badge>
         <Badge color={DIFFICULTY_COLOR[ex.difficulty]}>{DIFFICULTY_LABEL[ex.difficulty]}</Badge>
@@ -119,7 +118,7 @@ export default function ExerciseSolve() {
               <Link to={`/exercises/${ex.id}/submissions`}><Button size="sm" variant="ghost"><ClipboardCheck className="size-3.5" /> Consegne</Button></Link>
             </>
           )}
-          <Button size="sm" variant="ghost" title="Ripristina codice iniziale" onClick={() => confirm('Ripristinare il codice iniziale?') && setCode(ex.starter_code)}><RotateCcw className="size-3.5" /></Button>
+          <Button size="sm" variant="ghost" title="Ripristina codice iniziale" onClick={async () => (await dlg.confirm('Ripristinare il codice iniziale?')) && setCode(ex.starterCode)}><RotateCcw className="size-3.5" /></Button>
           <Button size="sm" variant="secondary" onClick={run} loading={running}><Play className="size-3.5" /> Esegui</Button>
           <Button size="sm" variant="success" onClick={submit} loading={submitting}>
             <Send className="size-3.5" /> {submitting ? `Correzione ${progress}` : 'Consegna'}
@@ -138,7 +137,7 @@ export default function ExerciseSolve() {
             {tab === 'desc' && (
               <div className="space-y-5">
                 <Markdown>{ex.description}</Markdown>
-                {ex.due_at && <p className="text-xs text-zinc-500">Scadenza: {formatDate(ex.due_at)}</p>}
+                {ex.dueAt && <p className="text-xs text-zinc-500">Scadenza: {formatDate(ex.dueAt)}</p>}
                 <div className="space-y-2">
                   <h3 className="text-sm font-semibold">Esempi di test</h3>
                   {tests.filter((t) => !t.is_hidden).map((t) => (
@@ -151,7 +150,7 @@ export default function ExerciseSolve() {
                     </button>
                   ))}
                   {tests.some((t) => t.is_hidden) && (
-                    <p className="flex items-center gap-1 text-xs text-zinc-500"><EyeOff className="size-3" /> Il docente può verificare la consegna anche con test nascosti.</p>
+                    <p className="flex items-center gap-1 text-xs text-zinc-500"><EyeOff className="size-3" /> Il docente verificherà la consegna anche con test nascosti.</p>
                   )}
                 </div>
               </div>
@@ -178,15 +177,15 @@ export default function ExerciseSolve() {
                   <div key={s.id} className="rounded-lg border border-zinc-800 p-3 text-sm">
                     <div className="flex items-center gap-2">
                       {s.status === 'passed' ? <CheckCircle2 className="size-4 text-emerald-400" /> : <XCircle className="size-4 text-red-400" />}
-                      <span>{s.passed_tests}/{s.total_tests} test</span>
+                      <span>{s.passed}/{s.total} test</span>
                       <span className="font-semibold">{s.grade ?? s.score}/{ex.points}</span>
                       {s.grade !== null && <Badge color="indigo">Valutato</Badge>}
-                      <span className="ml-auto text-xs text-zinc-500">{formatDate(s.created_at)}</span>
+                      <span className="ml-auto text-xs text-zinc-500">{formatDate(s.createdAt)}</span>
                     </div>
                     {s.feedback && (
                       <div className="mt-2 flex gap-2 rounded bg-indigo-950/40 p-2 text-xs text-indigo-200"><MessageSquare className="size-3.5 shrink-0" /> {s.feedback}</div>
                     )}
-                    <Button size="sm" variant="ghost" className="mt-1" onClick={() => confirm('Caricare questo codice nell’editor?') && setCode(s.code)}>Ripristina questo codice</Button>
+                    <Button size="sm" variant="ghost" className="mt-1" onClick={async () => (await dlg.confirm('Caricare questo codice nell’editor?')) && setCode(s.code)}>Ripristina questo codice</Button>
                   </div>
                 ))}
               </div>
@@ -208,6 +207,7 @@ export default function ExerciseSolve() {
     </div>
   );
 }
+
 
 export function ResultCard({ r }: { r: TestResult }) {
   return (

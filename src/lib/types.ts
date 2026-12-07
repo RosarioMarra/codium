@@ -1,73 +1,60 @@
-export type AppRole = 'student' | 'teacher';
-export type ClassRole = 'student' | 'teacher';
-export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
+export type Role = 'student' | 'teacher';
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export type SubmissionStatus = 'pending' | 'passed' | 'failed' | 'error';
+export type SubmissionStatus = 'passed' | 'failed' | 'error';
 
 export interface Profile {
   id: string;
-  username: string;
-  full_name: string | null;
-  avatar_url: string | null;
-  bio: string | null;
-  role: AppRole;
-  created_at: string;
+  name: string;
+  role: Role;
+  createdAt: string;
 }
 
 export interface ClassRow {
   id: string;
   name: string;
-  description: string | null;
+  description: string;
   color: string;
-  join_code: string;
-  owner_id: string;
+  /** "teacher" se la classe è stata creata qui, "student" se importata da un pacchetto */
+  myRole: Role;
+  teacherName: string;
   archived: boolean;
-  created_at: string;
-}
-
-export interface ClassMember {
-  class_id: string;
-  user_id: string;
-  role: ClassRole;
-  joined_at: string;
-  profiles?: Profile;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Announcement {
   id: string;
-  class_id: string;
-  author_id: string;
+  classId: string;
   title: string;
   body: string;
-  created_at: string;
-  profiles?: Pick<Profile, 'username' | 'full_name'>;
-}
-
-export interface Exercise {
-  id: string;
-  class_id: string;
-  title: string;
-  description: string;
-  language: string;
-  starter_code: string;
-  difficulty: Difficulty;
-  points: number;
-  due_at: string | null;
-  published: boolean;
-  position: number;
-  created_by: string;
-  created_at: string;
+  createdAt: string;
 }
 
 export interface TestCase {
   id: string;
-  exercise_id: string;
   name: string;
   input: string;
   expected_output: string;
   is_hidden: boolean;
   weight: number;
+}
+
+export interface Exercise {
+  id: string;
+  classId: string;
+  title: string;
+  description: string;
+  language: string;
+  starterCode: string;
+  solution?: string; // presente solo per il docente
+  difficulty: Difficulty;
+  points: number;
+  dueAt: string | null;
+  published: boolean;
   position: number;
+  tests: TestCase[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TestResult {
@@ -83,54 +70,45 @@ export interface TestResult {
 
 export interface Submission {
   id: string;
-  exercise_id: string;
-  user_id: string;
+  exerciseId: string;
+  classId: string;
+  studentId: string;
+  studentName: string;
   language: string;
   code: string;
   status: SubmissionStatus;
-  passed_tests: number;
-  total_tests: number;
+  passed: number;
+  total: number;
   score: number;
   results: TestResult[];
   feedback: string | null;
   grade: number | null;
-  graded_at: string | null;
-  created_at: string;
-  profiles?: Pick<Profile, 'username' | 'full_name'>;
+  gradedAt: string | null;
+  createdAt: string;
+}
+
+export interface WsFile {
+  path: string;
+  content: string;
 }
 
 export interface Workspace {
   id: string;
   name: string;
-  description: string | null;
-  owner_id: string;
-  class_id: string | null;
+  description: string;
   language: string;
-  invite_code: string;
-  is_public: boolean;
-  created_at: string;
-  updated_at: string;
+  files: WsFile[];
+  entry: string | null;
+  /** Stato CRDT (Yjs) codificato in base64: mantiene l'identità del documento tra le sessioni */
+  yState?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface WorkspaceMember {
-  workspace_id: string;
-  user_id: string;
-  role: WorkspaceRole;
-  profiles?: Profile;
-}
-
-export interface WorkspaceFile {
+export interface ChatMessage {
   id: string;
-  workspace_id: string;
-  path: string;
-  content: string;
-  updated_at: string;
-}
-
-export interface Message {
-  id: string;
-  workspace_id: string;
-  user_id: string;
+  userId: string;
+  name: string;
   body: string;
-  created_at: string;
+  at: string;
 }

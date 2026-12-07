@@ -1,6 +1,6 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { Code2, LayoutDashboard, FolderGit2, Play, LogOut } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
+import { Code2, LayoutDashboard, FolderGit2, Play, ArrowLeftRight } from 'lucide-react';
+import { update, useData } from '../lib/store';
 import { Avatar } from './ui';
 
 const nav = [
@@ -10,7 +10,11 @@ const nav = [
 ];
 
 export default function Layout() {
-  const { profile, signOut } = useAuth();
+  const profile = useData((d) => d.profile)!;
+  const switchRole = () =>
+    update((d) => {
+      d.profile!.role = d.profile!.role === 'teacher' ? 'student' : 'teacher';
+    });
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-800 bg-zinc-950 px-4">
@@ -31,16 +35,18 @@ export default function Layout() {
           </NavLink>
         ))}
         <div className="ml-auto flex items-center gap-2">
-          {profile && (
-            <Link to="/profile" className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-zinc-800">
-              <Avatar name={profile.full_name || profile.username} size={24} />
-              <span className="hidden text-sm text-zinc-300 md:inline">{profile.username}</span>
-              {profile.role === 'teacher' && <span className="hidden rounded bg-indigo-500/20 px-1.5 text-[10px] font-semibold uppercase text-indigo-300 md:inline">Docente</span>}
-            </Link>
-          )}
-          <button onClick={signOut} title="Esci" className="rounded-md p-2 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100">
-            <LogOut className="size-4" />
+          <button
+            onClick={switchRole}
+            title="Cambia modalità"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-800 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+          >
+            <ArrowLeftRight className="size-3.5" />
+            <span className="hidden md:inline">Modalità:</span> <b>{profile.role === 'teacher' ? 'Docente' : 'Studente'}</b>
           </button>
+          <Link to="/profile" className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-zinc-800">
+            <Avatar name={profile.name} size={24} />
+            <span className="hidden text-sm text-zinc-300 md:inline">{profile.name}</span>
+          </Link>
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto">

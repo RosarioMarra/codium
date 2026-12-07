@@ -1,17 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { HashRouter } from 'react-router-dom';
 import './lib/monaco';
 import './index.css';
 import App from './App';
-import { AuthProvider } from './hooks/useAuth';
+import { DialogProvider } from './components/dialogs';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
+    <HashRouter>
+      <DialogProvider>
         <App />
-      </AuthProvider>
-    </BrowserRouter>
+      </DialogProvider>
+    </HashRouter>
   </StrictMode>,
 );

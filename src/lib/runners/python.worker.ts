@@ -33,7 +33,6 @@ self.onmessage = async (e: MessageEvent<RunMsg>) => {
       py.FS.writeFile(full, f.content);
     }
     const src = files.find((f) => f.name === main)?.content ?? '';
-    await py.loadPackagesFromImports(src).catch(() => undefined);
 
     const start = performance.now();
     try {

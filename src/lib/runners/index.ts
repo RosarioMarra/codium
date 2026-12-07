@@ -18,8 +18,8 @@ export interface RunResult {
 }
 
 const PISTON_URL = (import.meta.env.VITE_PISTON_URL as string | undefined)?.replace(/\/$/, '') ?? '';
-const PYODIDE_URL =
-  (import.meta.env.VITE_PYODIDE_URL as string | undefined) ?? 'https://cdn.jsdelivr.net/npm/pyodide@0.29.5/';
+// Runtime WebAssembly inclusi nell'app (copiati da scripts/copy-runtimes.mjs)
+const runtimeUrl = (p: string) => new URL(`runtimes/${p}`, document.baseURI).href;
 
 let pyWorker: Worker | null = null;
 const newPyWorker = () => new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
@@ -62,7 +62,7 @@ async function runPython(files: RunFile[], stdin: string, timeoutMs: number): Pr
   // Il primo avvio scarica Pyodide: concediamo più tempo
   const r = await runInWorker<RunResult>(
     pyWorker,
-    { files, main: files[0].name, stdin, baseUrl: PYODIDE_URL },
+    { files, main: files[0].name, stdin, baseUrl: runtimeUrl('pyodide/') },
     timeoutMs + 60_000,
     () => {
       pyWorker?.terminate();
@@ -73,6 +73,13 @@ async function runPython(files: RunFile[], stdin: string, timeoutMs: number): Pr
     // Esecuzione troppo lunga anche se terminata
     return { ...r, timedOut: true, stderr: r.stderr + `\nTempo limite superato (${timeoutMs / 1000}s).\n` };
   }
+  return r ?? timeoutResult(timeoutMs);
+}
+
+async function runSql(code: string, timeoutMs: number): Promise<RunResult> {
+  const w = new Worker(new URL('./sql.worker.ts', import.meta.url), { type: 'module' });
+  const r = await runInWorker<RunResult>(w, { code, wasmUrl: runtimeUrl('sql-wasm.wasm') }, timeoutMs + 5000, () => w.terminate());
+  w.terminate();
   return r ?? timeoutResult(timeoutMs);
 }
 
@@ -150,6 +157,8 @@ export async function runCode(req: RunRequest): Promise<RunResult> {
     }
     case 'python':
       return runPython(files, stdin, timeoutMs);
+    case 'sql':
+      return runSql(files[0].content, timeoutMs);
     default:
       return runRemote(req.language, files, stdin, timeoutMs);
   }

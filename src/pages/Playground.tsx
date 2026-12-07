@@ -4,8 +4,8 @@ import type { OnMount } from '@monaco-editor/react';
 import { Play, Save, RotateCcw } from 'lucide-react';
 import { getLanguage } from '../lib/languages';
 import { runCode, type RunResult } from '../lib/runners';
-import { supabase, errMsg } from '../lib/supabase';
-import { useAuth } from '../hooks/useAuth';
+import { now, uid, update } from '../lib/store';
+import { useDialog } from '../components/dialogs';
 import { Button } from '../components/ui';
 import CodeEditor from '../components/CodeEditor';
 import OutputPanel from '../components/OutputPanel';
@@ -13,10 +13,18 @@ import LanguageSelect from '../components/LanguageSelect';
 
 const KEY = 'codium:playground';
 
+function readSaved(): { language?: string; codes?: Record<string, string> } {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
 export default function Playground() {
-  const { session } = useAuth();
   const nav = useNavigate();
-  const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { language?: string; codes?: Record<string, string> };
+  const dlg = useDialog();
+  const saved = readSaved();
   const [language, setLanguage] = useState(saved.language ?? 'python');
   const [codes, setCodes] = useState<Record<string, string>>(saved.codes ?? {});
   const [stdin, setStdin] = useState('');
@@ -26,7 +34,11 @@ export default function Playground() {
   const code = codes[language] ?? getLanguage(language).template;
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify({ language, codes }));
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ language, codes }));
+    } catch {
+      /* storage non disponibile */
+    }
   }, [language, codes]);
 
   const run = async () => {
@@ -37,12 +49,14 @@ export default function Playground() {
   runRef.current = run;
 
   const saveAsProject = async () => {
-    const name = prompt('Nome del progetto', `Playground ${getLanguage(language).label}`);
+    const name = (await dlg.prompt('Nome del progetto', `Playground ${getLanguage(language).label}`, 'Salva come progetto'))?.trim();
     if (!name) return;
-    const { data, error } = await supabase.from('workspaces').insert({ name, language, owner_id: session!.user.id }).select('id').single();
-    if (error) return alert(errMsg(error));
-    await supabase.from('workspace_files').insert({ workspace_id: data.id, path: getLanguage(language).mainFile, content: code, updated_by: session!.user.id });
-    nav(`/workspaces/${data.id}`);
+    const id = uid();
+    const main = getLanguage(language).mainFile;
+    update((d) => {
+      d.workspaces.push({ id, name, description: '', language, entry: main, files: [{ path: main, content: code }], createdAt: now(), updatedAt: now() });
+    });
+    nav(`/workspaces/${id}`);
   };
 
   const onMount: OnMount = (editor, monaco) => {
