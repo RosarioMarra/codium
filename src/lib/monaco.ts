@@ -6,6 +6,8 @@ import JsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
 import CssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
 import HtmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker';
 import TsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
+// @ts-expect-error modulo interno senza tipi
+import { conf as pythonConf } from 'monaco-editor/esm/vs/basic-languages/python/python.js';
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string) {
@@ -34,6 +36,12 @@ for (const d of [monaco.languages.typescript.javascriptDefaults, monaco.language
   d.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [1375, 1378, 2451, 2393, 1208] });
   d.setEagerModelSync(true);
 }
+
+// Python: rientro automatico dopo ":" e dopo return/pass/break (come VS Code)
+(pythonConf as monaco.languages.LanguageConfiguration).onEnterRules = [
+  { beforeText: /:\s*(#.*)?$/, action: { indentAction: monaco.languages.IndentAction.Indent } },
+  { beforeText: /^\s*(?:return|pass|break|continue|raise)\b.*$/, action: { indentAction: monaco.languages.IndentAction.Outdent } },
+];
 
 emmetHTML(monaco, ['html', 'php']);
 emmetCSS(monaco, ['css', 'scss', 'less']);

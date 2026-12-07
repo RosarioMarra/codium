@@ -15,6 +15,7 @@ export default function EditorArea() {
   const tabs = useWs((s) => s.tabs);
   const active = useWs((s) => s.active);
   const settings = useSettings();
+  const canEdit = useWs((s) => s.canEdit);
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 
@@ -56,6 +57,7 @@ export default function EditorArea() {
       const sel = e.selection;
       const m = ed.getModel();
       ide.setCursor({ line: sel.positionLineNumber, column: sel.positionColumn, selected: m ? m.getValueInRange(sel).length : 0 });
+      if (ws.isHost) ws.publishCursor(sel.positionLineNumber);
     });
     // la prima modifica fissa la scheda in anteprima
     const d2 = ed.onDidChangeModelContent(() => {
@@ -85,6 +87,10 @@ export default function EditorArea() {
     });
     monaco.editor.getModels().forEach((m) => m.updateOptions({ tabSize: settings.tabSize }));
   }, [settings]);
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({ readOnly: !canEdit, readOnlyMessage: { value: 'Modalità solo visione: il docente sta scrivendo il codice' } });
+  }, [canEdit]);
 
   useEffect(() => {
     if (active) {

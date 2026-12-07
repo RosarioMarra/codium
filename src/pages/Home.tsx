@@ -8,6 +8,7 @@ import { canOpenFolder, pickFolder, readFolder, saveHandle } from '../lib/localf
 import { download, readDropped, zipFiles } from '../lib/share';
 import { setSettings, useSettings } from '../lib/settings';
 import { remoteConfigured } from '../lib/runners';
+import { getAula } from '../lib/aula';
 import { toast } from '../lib/toast';
 import { useDialog } from '../components/dialogs';
 import { Button, Input, timeAgo } from '../components/ui';
@@ -32,6 +33,7 @@ export default function Home() {
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dragging, setDragging] = useState(false);
+  const aula = getAula();
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
@@ -73,11 +75,11 @@ export default function Home() {
   };
 
   const openLink = async () => {
-    const v = await dialog.prompt('Incolla un link di condivisione o di una sessione live:', '', 'Apri link');
+    const v = await dialog.prompt('Incolla un link di condivisione o di una lezione:', '', 'Apri link');
     if (!v) return;
     const m = /#\/(s|live)\/([\w-]+)/.exec(v.trim());
     if (m) navigate(`/${m[1]}/${m[2]}`);
-    else if (/^[\w-]{6,40}$/.test(v.trim())) navigate(`/live/${v.trim()}`);
+    else if (/^[\w-]{4,40}$/.test(v.trim())) navigate(`/live/${v.trim()}`);
     else toast('Link non riconosciuto', 'err');
   };
 
@@ -142,8 +144,8 @@ export default function Home() {
             <Button variant="secondary" onClick={() => fileRef.current?.click()}><Upload className="size-4" /> Importa file o .zip</Button>
             <Button variant="secondary" onClick={() => dirRef.current?.click()}><FolderOpen className="size-4" /> Importa cartella</Button>
             <Button variant="secondary" onClick={() => void openLink()}><Link2 className="size-4" /> Apri link</Button>
-            <Button variant="secondary" onClick={() => void openLink()}><Radio className="size-4" /> Entra in sessione live</Button>
           </div>
+          <JoinBox prominent={aula.aula} />
           <input ref={fileRef} type="file" multiple hidden onChange={async (e) => { const f = await readDropped(null, e.target.files); e.target.value = ''; await importFiles(f, f.length === 1 ? f[0].path.split('/').pop()! : 'Progetto importato'); }} />
           <input ref={dirRef} type="file" hidden {...{ webkitdirectory: '' }} onChange={async (e) => { const name = (e.target.files?.[0] as File & { webkitRelativePath?: string })?.webkitRelativePath?.split('/')[0] ?? 'Cartella'; const f = await readDropped(null, e.target.files); e.target.value = ''; await importFiles(f, name); }} />
         </section>
@@ -265,5 +267,38 @@ export default function Home() {
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
     </div>
+  );
+}
+
+/** Riquadro "Entra in una lezione" con codice. */
+function JoinBox({ prominent }: { prominent: boolean }) {
+  const navigate = useNavigate();
+  const settings = useSettings();
+  const [code, setCode] = useState('');
+  const [name, setName] = useState(settings.userName);
+  const ok = /^\d{6}$/.test(code.trim()) && name.trim();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        setSettings({ userName: name.trim() });
+        navigate(`/live/${code.trim()}`);
+      }}
+      className={`flex flex-wrap items-end gap-2 rounded-xl border p-3 ${prominent ? 'border-ide-accent/60 bg-ide-accent/10' : 'border-ide-border bg-ide-side'}`}
+    >
+      <div className="mr-2 flex items-center gap-2 self-center text-sm font-semibold">
+        <Radio className="size-4 text-ide-accent" /> Entra in una lezione
+      </div>
+      <label className="space-y-1">
+        <span className="block text-[11px] text-ide-muted">Il tuo nome</span>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome e cognome" className="w-48" aria-label="Il tuo nome" />
+      </label>
+      <label className="space-y-1">
+        <span className="block text-[11px] text-ide-muted">Codice</span>
+        <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="123456" className="w-32 font-mono tracking-widest" aria-label="Codice della lezione" />
+      </label>
+      <Button type="submit" disabled={!ok}>Entra</Button>
+    </form>
   );
 }

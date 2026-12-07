@@ -23,6 +23,16 @@ export interface WsState {
   dirty: Set<string>;
   entry: string | null;
   live: boolean;
+  /** codice della sessione (stanza) */
+  room: string | null;
+  /** lezione: 'view' = gli ospiti guardano, 'edit' = tutti scrivono */
+  mode: 'view' | 'edit';
+  canEdit: boolean;
+  follow: boolean;
+  hostName: string | null;
+  hostId: number | null;
+  ended: boolean;
+  relay: 'none' | 'connecting' | 'connected' | 'disconnected';
   peers: PeerInfo[];
   chat: ChatMessage[];
   disk: DiskStatus;
@@ -36,8 +46,8 @@ const uriFor = (wsId: string, path: string) => monaco.Uri.from({ scheme: 'file',
 export class Workspace {
   readonly id: string;
   readonly session: CollabSession;
-  readonly room: string;
   readonly isGuest: boolean;
+  private offRelay: () => void = () => {};
   private models = new Map<string, monaco.editor.ITextModel>();
   private bindings = new Map<string, MonacoBinding>();
   private viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>();
@@ -55,8 +65,8 @@ export class Workspace {
   constructor(meta: ProjectMeta, data: ProjectData) {
     this.id = meta.id;
     this.isGuest = Boolean(meta.live);
-    this.room = this.isGuest ? meta.id.replace(/^live-/, '') : meta.id;
-    this.session = new CollabSession(this.room, { id: uid(), name: displayName() });
+    const room = this.isGuest ? meta.id.replace(/^live-/, '') : meta.liveRoom ?? null;
+    this.session = new CollabSession(room ?? meta.id, { id: uid(), name: displayName() });
     this.session.init(data.yState, data.files, data.dirs);
     const files = this.session.snapshot().files;
     if (meta.kind === 'disk' && data.saved) Object.entries(data.saved).forEach(([p, c]) => this.saved.set(p, c));
@@ -66,7 +76,7 @@ export class Workspace {
     const active = data.active && paths.includes(data.active) ? data.active : tabs[0] ?? null;
     this.state = {
       paths, dirs: [...this.session.dirs.keys()].sort(), tabs, active, previewTab: null, dirty: new Set(),
-      entry: data.entry ?? null, live: false, peers: [], chat: this.session.chat.toArray(),
+      entry: data.entry ?? null, live: false, room, mode: this.isGuest ? 'edit' : 'view', canEdit: true, follow: true, hostName: null, hostId: null, ended: false, relay: 'none', peers: [], chat: this.session.chat.toArray(),
       disk: meta.kind === 'disk' ? 'unavailable' : 'none', name: meta.name, language: meta.language, savedAt: Date.now(),
     };
     paths.forEach((p) => this.ensureModel(p));
@@ -152,12 +162,18 @@ export class Workspace {
         if (vs) ed.restoreViewState(vs);
       }
     }
-    this.session.setActiveFile(p ?? undefined);
+    // fuori dal ciclo di eventi di Monaco (evita decorazioni ricorsive di y-monaco)
+    setTimeout(() => !this.destroyed && this.session.setActiveFile(p ?? undefined), 0);
   }
 
   // ---------- schede ----------
-  open(path: string, opts: { line?: number; column?: number; endLine?: number; endColumn?: number; preview?: boolean; focus?: boolean } = {}) {
+  open(path: string, opts: { line?: number; column?: number; endLine?: number; endColumn?: number; preview?: boolean; focus?: boolean; follow?: boolean } = {}) {
     if (!this.state.paths.includes(path)) return;
+    // lo studente apre un altro file: smette di seguire il docente
+    if (!opts.follow && this.isGuest && this.state.live && this.state.follow && path !== this.state.active) {
+      this.set({ follow: false });
+      toast('Non stai più seguendo il docente (riattivalo dal pannello Lezione)');
+    }
     if (this.editor && this.state.active) this.viewStates.set(this.state.active, this.editor.saveViewState());
     let tabs = this.state.tabs;
     let previewTab = this.state.previewTab;
@@ -224,6 +240,7 @@ export class Workspace {
   }
 
   createFile(path: string, content = '', open = true) {
+    if (!this.guardEdit()) return false;
     path = normalize(path);
     if (!path) return false;
     if (this.exists(path)) {
@@ -240,6 +257,7 @@ export class Workspace {
   }
 
   createDir(path: string) {
+    if (!this.guardEdit()) return false;
     path = normalize(path);
     if (!path) return false;
     if (this.exists(path)) {
@@ -252,6 +270,7 @@ export class Workspace {
   }
 
   async rename(from: string, to: string) {
+    if (!this.guardEdit()) return false;
     to = normalize(to);
     if (!to || from === to) return false;
     if (this.exists(to)) {
@@ -281,11 +300,13 @@ export class Workspace {
   }
 
   async remove(path: string) {
+    if (!this.guardEdit()) return;
     this.session.deletePath(path);
     if (this.handle && this.state.disk === 'ok') await removePath(this.handle, path);
   }
 
   duplicate(path: string) {
+    if (!this.guardEdit()) return;
     const content = this.session.text(path)?.toString() ?? '';
     const dot = path.lastIndexOf('.');
     const slash = path.lastIndexOf('/');
@@ -299,6 +320,7 @@ export class Workspace {
 
   /** Aggiunge o sovrascrive file (upload, importazione). */
   importFiles(files: TemplateFile[], prefix = '') {
+    if (!this.guardEdit()) return;
     this.session.doc.transact(() => {
       for (const f of files) {
         const p = normalize((prefix ? prefix + '/' : '') + f.path);
@@ -379,10 +401,33 @@ export class Workspace {
     if (m.get('name')) patch.name = m.get('name')!;
     if (m.get('language')) patch.language = m.get('language')!;
     if (m.has('entry')) patch.entry = m.get('entry') || null;
+    patch.mode = m.get('mode') === 'view' ? 'view' : 'edit';
+    patch.hostName = m.get('hostName') ?? null;
+    patch.hostId = m.get('host') ? Number(m.get('host')) : null;
+    const ended = m.get('ended') === '1';
+    patch.canEdit = ended || patch.mode === 'edit';
+    if (ended && !this.state.ended && this.state.live) {
+      patch.ended = true;
+      patch.live = false;
+      patch.relay = 'none';
+      toast('La lezione è terminata: il codice resta nel tuo browser e puoi modificarlo', 'info', 6000);
+      setTimeout(() => this.session.disconnect(), 200);
+    }
     this.set(patch);
     updateMeta(this.id, { name: patch.name ?? this.state.name, language: patch.language ?? this.state.language });
   };
-  private onAwareness = () => this.set({ peers: this.session.peers() });
+  private onAwareness = () => {
+    const peers = this.session.peers();
+    this.set({ peers });
+    // "segui il docente": stesso file e stessa zona del codice
+    if (!this.isGuest || !this.state.follow || !this.state.live) return;
+    const host = peers.find((p) => p.clientId === this.state.hostId);
+    if (!host?.file || !this.state.paths.includes(host.file)) return;
+    if (this.state.active !== host.file) this.open(host.file, { focus: false, follow: true });
+    if (host.line && this.editor && this.editor.getModel() === this.models.get(host.file) && !this.editor.hasTextFocus()) {
+      this.editor.revealLineInCenterIfOutsideViewport(host.line, monaco.editor.ScrollType.Smooth);
+    }
+  };
 
   private onDocUpdate = () => {
     clearTimeout(this.dirtyTimer);
@@ -495,16 +540,82 @@ export class Workspace {
     toast('Cartella ricaricata dal disco', 'ok');
   }
 
-  // ---------- live ----------
+  private guardEdit() {
+    if (this.state.canEdit) return true;
+    toast('Il docente ha attivato la modalità “solo visione”', 'err');
+    return false;
+  }
+
+  // ---------- live / lezione ----------
+  get room() {
+    return this.state.room;
+  }
+
+  get isHost() {
+    return !this.isGuest;
+  }
+
   startLive() {
+    if (this.state.live) return;
+    let room = this.state.room;
     if (!this.isGuest) {
-      this.session.meta.set('name', this.state.name);
-      this.session.meta.set('language', this.state.language);
-      this.session.meta.set('entry', this.state.entry ?? '');
+      if (!room) {
+        room = String(Math.floor(100000 + Math.random() * 900000));
+        updateMeta(this.id, { liveRoom: room });
+      }
+      const m = this.session.meta;
+      this.session.doc.transact(() => {
+        m.set('name', this.state.name);
+        m.set('language', this.state.language);
+        m.set('entry', this.state.entry ?? '');
+        m.set('mode', this.state.mode);
+        m.set('host', String(this.session.doc.clientID));
+        m.set('hostName', displayName());
+        m.set('ended', '');
+      });
     }
     this.session.setUser(displayName());
-    this.session.connect();
-    this.set({ live: true, peers: this.session.peers() });
+    this.session.connect(room!);
+    this.offRelay();
+    this.offRelay = this.session.onRelayStatus((ok) => this.set({ relay: ok ? 'connected' : 'disconnected' }));
+    this.set({ live: true, room, ended: false, relay: this.session.hasRelay ? (this.session.relayConnected ? 'connected' : 'connecting') : 'none', peers: this.session.peers() });
+  }
+
+  /** Il docente termina la lezione: gli studenti tengono la loro copia. */
+  stopLive() {
+    if (!this.state.live || this.isGuest) return;
+    this.session.meta.set('ended', '1');
+    setTimeout(() => {
+      this.offRelay();
+      this.session.disconnect();
+    }, 400);
+    this.set({ live: false, relay: 'none', peers: [] });
+  }
+
+  /** Nuovo codice per la prossima lezione. */
+  newRoom() {
+    if (this.state.live) return;
+    updateMeta(this.id, { liveRoom: undefined });
+    this.set({ room: null });
+  }
+
+  setMode(mode: 'view' | 'edit') {
+    if (this.isGuest) return;
+    this.session.meta.set('mode', mode);
+    this.set({ mode });
+  }
+
+  setFollow(follow: boolean) {
+    this.set({ follow });
+    if (follow) this.onAwareness();
+  }
+
+  /** Il docente pubblica la riga del cursore per chi lo segue. */
+  private cursorTimer = 0;
+  publishCursor(line: number) {
+    if (!this.state.live) return;
+    clearTimeout(this.cursorTimer);
+    this.cursorTimer = window.setTimeout(() => !this.destroyed && this.session.setLocalField('line', line), 80);
   }
 
   setUserName(name: string) {
@@ -512,7 +623,7 @@ export class Workspace {
   }
 
   sendChat(text: string) {
-    const me = this.session.awareness.getLocalState()?.user as { id: string; name: string; color: string };
+    const me = this.session.me;
     this.session.sendChat({ id: uid(), userId: me.id, name: me.name, color: me.color, text, at: new Date().toISOString() });
   }
 
@@ -522,6 +633,7 @@ export class Workspace {
 
   destroy() {
     this.destroyed = true;
+    this.offRelay();
     clearTimeout(this.dirtyTimer);
     clearTimeout(this.autoSaveTimer);
     if (this.persistTimer) {

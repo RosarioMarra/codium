@@ -19,9 +19,9 @@ export default function StatusBar({ onLive }: { onLive: () => void }) {
 
   return (
     <footer className="flex h-6 shrink-0 items-stretch bg-ide-accent text-[12px] text-ide-accent-fg" role="status">
-      <button className={`${item} ${live ? 'bg-black/15' : ''}`} onClick={onLive} title="Sessione live">
+      <button className={`${item} ${live ? 'bg-black/15' : ''}`} onClick={onLive} title="Lezione live">
         <Radio className="size-3.5" />
-        {live ? `Live · ${peers.length} ${peers.length === 1 ? 'persona' : 'persone'}` : 'Locale'}
+        {live ? `Lezione ${ide.ws.room ?? ''} · ${peers.length} ${peers.length === 1 ? 'persona' : 'persone'}` : 'Locale'}
       </button>
       <button className={item} title={disk === 'none' ? 'Salvato nel browser' : 'Cartella del computer'} onClick={() => ide.exec('file.save')}>
         {disk === 'none' ? <Cloud className="size-3.5" /> : <HardDrive className="size-3.5" />}

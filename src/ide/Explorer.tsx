@@ -52,6 +52,7 @@ export default function Explorer() {
   const entry = useWs((s) => s.entry);
   const name = useWs((s) => s.name);
   const disk = useWs((s) => s.disk);
+  const canEdit = useWs((s) => s.canEdit);
   const dialog = useDialog();
   const tree = useMemo(() => buildTree(paths, dirs), [paths, dirs]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(dirs.concat(paths.map((p) => p.split('/').slice(0, -1).join('/')).filter(Boolean))));
@@ -117,6 +118,13 @@ export default function Explorer() {
     e.stopPropagation();
     if (n) setSelected(n.path);
     const parent = n ? (n.dir ? n.path : n.path.split('/').slice(0, -1).join('/')) : '';
+    if (!canEdit) {
+      if (n && !n.dir) setMenu({ x: e.clientX, y: e.clientY, items: [
+        ...(isRunnable(n.path) ? [{ label: 'Esegui questo file', icon: <Play className="size-3.5" />, onClick: () => run(n.path) }] : []),
+        { label: 'Scarica file', icon: <Download className="size-3.5" />, onClick: () => downloadNode(n) },
+      ] });
+      return;
+    }
     const items: MenuState['items'] = [
       { label: 'Nuovo file…', icon: <FilePlus2 className="size-3.5" />, onClick: () => startNew('file', parent) },
       { label: 'Nuova cartella…', icon: <FolderPlus className="size-3.5" />, onClick: () => startNew('folder', parent) },
@@ -249,10 +257,14 @@ export default function Explorer() {
     <div className="flex h-full flex-col" onKeyDown={onKey}>
       <div className="flex h-9 shrink-0 items-center gap-1 pl-4 pr-2">
         <span className="flex-1 truncate text-[11px] font-semibold uppercase tracking-wider text-ide-muted" title={name}>{name}</span>
-        <IconButton title="Nuovo file (Alt+N)" onClick={() => startNew('file')}><FilePlus2 className="size-4" /></IconButton>
-        <IconButton title="Nuova cartella" onClick={() => startNew('folder')}><FolderPlus className="size-4" /></IconButton>
-        <IconButton title="Carica file" onClick={() => { uploadTarget.current = targetDir(); uploadRef.current?.click(); }}><Upload className="size-4" /></IconButton>
-        <IconButton title="Carica cartella" onClick={() => { uploadTarget.current = targetDir(); uploadDirRef.current?.click(); }}><FolderInput className="size-4" /></IconButton>
+        {canEdit && (
+          <>
+            <IconButton title="Nuovo file (Alt+N)" onClick={() => startNew('file')}><FilePlus2 className="size-4" /></IconButton>
+            <IconButton title="Nuova cartella" onClick={() => startNew('folder')}><FolderPlus className="size-4" /></IconButton>
+            <IconButton title="Carica file" onClick={() => { uploadTarget.current = targetDir(); uploadRef.current?.click(); }}><Upload className="size-4" /></IconButton>
+            <IconButton title="Carica cartella" onClick={() => { uploadTarget.current = targetDir(); uploadDirRef.current?.click(); }}><FolderInput className="size-4" /></IconButton>
+          </>
+        )}
         {disk === 'ok' && <IconButton title="Ricarica dal disco" onClick={() => void ws.reloadFromDisk()}><RefreshCw className="size-4" /></IconButton>}
         <IconButton title="Comprimi cartelle" onClick={() => setExpanded(new Set())}><ChevronsDownUp className="size-4" /></IconButton>
       </div>
@@ -276,7 +288,8 @@ export default function Explorer() {
       >
         {editing && editing.kind !== 'rename' && editing.parent === '' && <InlineInput depth={0} dir={editing.kind === 'folder'} onDone={commit} />}
         {renderNodes(tree, 0)}
-        {!paths.length && !dirs.length && !editing && (
+        {!paths.length && !dirs.length && !editing && !canEdit && <p className="p-4 text-center text-xs text-ide-dim">In attesa dei file del docente…</p>}
+        {!paths.length && !dirs.length && !editing && canEdit && (
           <div className="space-y-2 p-4 text-center text-xs text-ide-dim">
             <p>Il progetto è vuoto.</p>
             <button className="text-ide-accent hover:underline" onClick={() => startNew('file')}>Crea un file</button>

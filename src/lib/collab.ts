@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
+import { relayUrl } from './aula';
 
 export interface ChatMessage { id: string; userId: string; name: string; color: string; text: string; at: string }
 export interface WsFile { path: string; content: string }
@@ -13,7 +14,6 @@ export const toB64 = (u: Uint8Array) => {
 export const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export const PEER_COLORS = ['#f97316', '#22c55e', '#06b6d4', '#a855f7', '#ec4899', '#eab308', '#3b82f6', '#ef4444'];
-export const RELAY_URL = (import.meta.env.VITE_COLLAB_WS_URL as string | undefined) ?? '';
 
 export interface PeerInfo {
   clientId: number;
@@ -21,6 +21,7 @@ export interface PeerInfo {
   name: string;
   color: string;
   file?: string;
+  line?: number;
 }
 
 export type Transport = 'tabs' | 'relay';
@@ -45,12 +46,19 @@ export class CollabSession {
   readonly transports: Transport[] = [];
   private bc: BroadcastChannel | null = null;
   private ws: WebsocketProvider | null = null;
-  private readonly room: string;
+  private room: string;
+
+  private user: { id: string; name: string; color: string };
 
   constructor(room: string, user: { id: string; name: string }) {
     this.room = room;
     const color = PEER_COLORS[this.doc.clientID % PEER_COLORS.length];
-    this.awareness.setLocalStateField('user', { id: user.id, name: user.name, color });
+    this.user = { id: user.id, name: user.name, color };
+    this.awareness.setLocalStateField('user', this.user);
+  }
+
+  get me() {
+    return this.user;
   }
 
   /** Ripristina lo stato salvato o, al primo avvio, crea i file. */
@@ -72,9 +80,11 @@ export class CollabSession {
     }
   }
 
-  connect() {
+  connect(room?: string) {
     if (this.connected) return;
     this.connected = true;
+    if (room) this.room = room;
+    if (!this.awareness.getLocalState()) this.awareness.setLocalState({ user: this.user });
     // 1) schede dello stesso browser
     if ('BroadcastChannel' in window) {
       const bc = new BroadcastChannel(`codium-collab:${this.room}`);
@@ -101,14 +111,33 @@ export class CollabSession {
       this.transports.push('tabs');
     }
     // 2) dispositivi diversi tramite relay
-    if (RELAY_URL) {
+    const relay = relayUrl();
+    if (relay) {
       try {
-        this.ws = new WebsocketProvider(RELAY_URL, `codium-${this.room}`, this.doc, { awareness: this.awareness });
+        this.ws = new WebsocketProvider(relay, `codium-${this.room}`, this.doc, { awareness: this.awareness });
         this.transports.push('relay');
       } catch {
         this.ws = null;
       }
     }
+  }
+
+  /** Chiude i collegamenti (il documento resta utilizzabile in locale). */
+  disconnect() {
+    if (!this.connected) return;
+    this.connected = false;
+    awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], 'local');
+    this.doc.off('update', this.onUpdate);
+    this.awareness.off('update', this.onAwareness);
+    this.bc?.close();
+    this.bc = null;
+    this.ws?.destroy();
+    this.ws = null;
+    this.transports.length = 0;
+  }
+
+  get hasRelay() {
+    return Boolean(this.ws);
   }
 
   get relayConnected() {
@@ -200,19 +229,23 @@ export class CollabSession {
   }
 
   setUser(name: string) {
-    const cur = this.awareness.getLocalState()?.user as { id: string; color: string } | undefined;
-    if (cur) this.awareness.setLocalStateField('user', { ...cur, name });
+    this.user = { ...this.user, name };
+    if (this.awareness.getLocalState()) this.awareness.setLocalStateField('user', this.user);
+  }
+
+  setLocalField(key: string, value: unknown) {
+    if (this.awareness.getLocalState()) this.awareness.setLocalStateField(key, value);
   }
 
   setActiveFile(path: string | undefined) {
-    this.awareness.setLocalStateField('file', path);
+    this.setLocalField('file', path);
   }
 
   peers(): PeerInfo[] {
     const out: PeerInfo[] = [];
     this.awareness.getStates().forEach((s, clientId) => {
-      const st = s as { user?: { id: string; name: string; color: string }; file?: string };
-      if (st.user) out.push({ clientId, userId: st.user.id, name: st.user.name, color: st.user.color, file: st.file });
+      const st = s as { user?: { id: string; name: string; color: string }; file?: string; line?: number };
+      if (st.user) out.push({ clientId, userId: st.user.id, name: st.user.name, color: st.user.color, file: st.file, line: st.line });
     });
     return out;
   }

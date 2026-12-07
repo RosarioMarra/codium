@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Workspace } from '../ide/workspace';
 import Ide from '../ide/Ide';
-import { createProject, getMeta, loadProject } from '../lib/projects';
+import { createProject, getMeta, loadProject, useProjects } from '../lib/projects';
+import { setSettings, getSettings } from '../lib/settings';
+import { Button, Input } from '../components/ui';
 import { decodeShare } from '../lib/share';
 import { Spinner } from '../components/ui';
 import { toast } from '../lib/toast';
@@ -70,19 +72,44 @@ export function ShareImport() {
   return <Spinner label="Apertura del progetto condiviso…" />;
 }
 
-/** #/live/<stanza>: entra in una sessione live. */
+/** #/live/<codice>: entra in una lezione o sessione live. */
 export function LiveJoin() {
   const { room = '' } = useParams();
   const navigate = useNavigate();
+  const projects = useProjects();
+  const [name, setName] = useState(getSettings().userName);
+  const own = projects.find((p) => p.liveRoom === room || p.id === room);
+
+  const join = async () => {
+    // il docente (stesso browser) riapre il suo progetto, gli altri una copia sincronizzata
+    if (own) return navigate(`/p/${own.id}`, { replace: true, state: { live: true } });
+    const id = `live-${room}`;
+    if (!getMeta(id)) await createProject({ id, name: `Lezione ${room}`, language: 'python', files: [], entry: null, live: true });
+    navigate(`/p/${id}`, { replace: true });
+  };
+
   useEffect(() => {
-    void (async () => {
-      // il proprietario apre il suo progetto, gli altri una copia sincronizzata
-      // (anche in un'altra scheda dello stesso browser: si unisce alla sessione)
-      if (getMeta(room)) return navigate(`/p/${room}`, { replace: true, state: { live: true } });
-      const id = `live-${room}`;
-      if (!getMeta(id)) await createProject({ id, name: 'Sessione live', language: 'python', files: [], entry: null, live: true });
-      navigate(`/p/${id}`, { replace: true });
-    })();
-  }, [room, navigate]);
-  return <Spinner label="Collegamento alla sessione…" />;
+    if (own || getSettings().userName.trim()) void join();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (own || getSettings().userName.trim()) return <Spinner label="Collegamento alla sessione…" />;
+  return (
+    <div className="flex h-full items-center justify-center bg-ide-bg p-6">
+      <form
+        className="w-full max-w-sm space-y-4 rounded-2xl border border-ide-border bg-ide-side p-6 shadow-xl"
+        onSubmit={(e) => { e.preventDefault(); if (name.trim()) { setSettings({ userName: name.trim() }); void join(); } }}
+      >
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-ide-muted">Lezione</div>
+          <div className="font-mono text-3xl font-bold tracking-[0.2em]">{room}</div>
+        </div>
+        <label className="block space-y-1">
+          <span className="text-sm text-ide-muted">Come ti chiami?</span>
+          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome e cognome" aria-label="Il tuo nome" />
+        </label>
+        <Button type="submit" className="w-full" disabled={!name.trim()}>Entra</Button>
+      </form>
+    </div>
+  );
 }

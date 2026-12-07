@@ -38,7 +38,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
   const st = useSyncExternalStore(ws.subscribe, ws.getState);
   const term = useMemo(() => new TerminalBuffer(), []);
 
-  const [sideView, setSideViewRaw] = useState<SideView>('explorer');
+  const [sideView, setSideViewRaw] = useState<SideView>(ws.isGuest ? 'live' : 'explorer');
   const [sideOpen, setSideOpen] = useState(true);
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelTab, setPanelTab] = useState<PanelTab>('terminal');
@@ -221,7 +221,8 @@ export default function Ide({ ws }: { ws: Workspace }) {
       { id: 'project.zip', category: 'Progetto', label: 'Scarica progetto (.zip)', run: downloadZip },
       { id: 'project.share', category: 'Progetto', label: 'Copia link di condivisione', run: () => void copyShareLink() },
       { id: 'project.rename', category: 'Progetto', label: 'Rinomina progetto…', run: () => void renameProject() },
-      { id: 'live.start', category: 'Live', label: 'Avvia sessione live', run: () => { ws.startLive(); setSideView('live'); } },
+      { id: 'live.start', category: 'Lezione', label: 'Avvia o gestisci la lezione live', run: () => setSideView('live') },
+      ...(ws.isHost && st.live ? [{ id: 'live.view', category: 'Lezione', label: 'Modalità solo visione per gli studenti', run: () => ws.setMode('view') }, { id: 'live.edit', category: 'Lezione', label: 'Permetti a tutti di scrivere', run: () => ws.setMode('edit') }, { id: 'live.stop', category: 'Lezione', label: 'Termina lezione', run: () => ws.stopLive() }] : []),
       { id: 'editor.format', category: 'Editor', label: 'Formatta documento', keys: 'Shift+Alt+F', run: () => void format() },
       { id: 'editor.wordWrap', category: 'Editor', label: 'Attiva/disattiva a capo automatico', keys: 'Alt+Z', run: () => setSettings({ wordWrap: !getSettings().wordWrap }) },
       { id: 'editor.minimap', category: 'Editor', label: 'Attiva/disattiva minimappa', run: () => setSettings({ minimap: !getSettings().minimap }) },
@@ -231,7 +232,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
       { id: 'view.explorer', category: 'Vista', label: 'Esplora risorse', keys: 'Ctrl+Shift+E', run: () => setSideView('explorer') },
       { id: 'view.search', category: 'Vista', label: 'Cerca nei file', keys: 'Ctrl+Shift+F', run: () => setSideView('search') },
       { id: 'view.run', category: 'Vista', label: 'Configurazione di esecuzione', run: () => setSideView('run') },
-      { id: 'view.live', category: 'Vista', label: 'Sessione live e chat', run: () => setSideView('live') },
+      { id: 'view.live', category: 'Vista', label: 'Lezione live e chat', run: () => setSideView('live') },
       { id: 'view.settings', category: 'Preferenze', label: 'Impostazioni', run: () => setSideView('settings') },
       { id: 'view.toggleSidebar', category: 'Vista', label: 'Mostra/nascondi barra laterale', keys: 'Ctrl+B', run: () => setSideOpen((o) => !o) },
       { id: 'view.togglePanel', category: 'Vista', label: 'Mostra/nascondi pannello', keys: 'Ctrl+J', run: () => setPanelOpen((o) => !o) },
@@ -250,7 +251,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
     if (st.disk === 'ok') c.push({ id: 'disk.reload', category: 'File', label: 'Ricarica dalla cartella del computer', run: () => void ws.reloadFromDisk() });
     if (st.disk === 'needs-permission') c.push({ id: 'disk.grant', category: 'File', label: 'Consenti accesso alla cartella', run: () => void ws.grantDisk() });
     return c;
-  }, [run, stop, newFile, dialog, ws, save, downloadZip, copyShareLink, renameProject, setSideView, format, showPanel, togglePreview, term, navigate, st.disk]);
+  }, [run, stop, newFile, dialog, ws, save, downloadZip, copyShareLink, renameProject, setSideView, format, showPanel, togglePreview, term, navigate, st.disk, st.live]);
 
   const exec = useCallback((id: string) => commands.find((c) => c.id === id)?.run(), [commands]);
 
@@ -310,7 +311,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
     { id: 'explorer', icon: Files, label: 'Esplora risorse (Ctrl+Shift+E)', badge: st.dirty.size || undefined },
     { id: 'search', icon: Search, label: 'Cerca (Ctrl+Shift+F)' },
     { id: 'run', icon: Play, label: 'Esegui' },
-    { id: 'live', icon: Radio, label: 'Sessione live', badge: st.live ? st.peers.length : undefined },
+    { id: 'live', icon: Radio, label: 'Lezione live', badge: st.live ? st.peers.length : undefined },
   ];
   const lang = getLanguage(st.language);
   const others = st.peers.filter((p) => p.clientId !== ws.myClientId);
@@ -327,7 +328,8 @@ export default function Ide({ ws }: { ws: Workspace }) {
               <span className="size-2.5 shrink-0 rounded-sm" style={{ background: lang.color }} />
               <span className="truncate text-sm font-medium">{st.name}</span>
               {st.disk !== 'none' && <span className="rounded bg-ide-active px-1.5 text-[10px] text-ide-muted">cartella locale</span>}
-              {ws.isGuest && <span className="rounded bg-ide-ok/20 px-1.5 text-[10px] text-ide-ok">ospite live</span>}
+              {ws.isGuest && <span className="rounded bg-ide-ok/20 px-1.5 text-[10px] text-ide-ok">{st.ended ? 'lezione terminata' : st.mode === 'view' ? 'lezione · solo visione' : 'lezione'}</span>}
+              {ws.isHost && st.live && <span className="rounded bg-ide-ok/20 px-1.5 font-mono text-[10px] text-ide-ok">lezione {st.room}</span>}
             </button>
             <div className="flex flex-1 justify-center px-2">
               <button
@@ -379,7 +381,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
                   { label: 'Copia link di condivisione', icon: <Link2 className="size-3.5" />, onClick: () => void copyShareLink() },
                   { label: 'Scarica progetto (.zip)', icon: <Download className="size-3.5" />, onClick: downloadZip },
                   { separator: true },
-                  { label: st.live ? 'Sessione live attiva' : 'Avvia sessione live…', icon: <Radio className="size-3.5" />, onClick: () => { if (!st.live) ws.startLive(); setSideView('live'); } },
+                  { label: st.live ? 'Lezione live in corso' : 'Lezione live…', icon: <Radio className="size-3.5" />, onClick: () => setSideView('live') },
                 ] });
               }}><Share2 className="size-4" /></IconButton>
               <span className="mx-1 h-5 w-px bg-ide-border" />

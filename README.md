@@ -21,7 +21,8 @@ Nessun account e nessun database: i progetti restano nel browser o direttamente 
 - **Formattazione** con Prettier (JS, TS, HTML, CSS, JSON, Markdown, YAML), anche al salvataggio.
 - **Cartelle del computer**: “Apri cartella” (Chrome/Edge) legge e salva i file direttamente sul disco.
 - **Condivisione**: link che contiene l'intero progetto compresso, oppure download `.zip`.
-- **Sessione live**: modifica in tempo reale con cursori colorati, partecipanti e chat.
+- **Lezione live** (modalità aula): il docente condivide codice e QR code, gli studenti entrano dal proprio PC e vedono
+  il codice scritto in tempo reale; modalità *solo visione* o *tutti scrivono*, “segui il docente”, presenti e chat.
 - **Temi**: scuro, mezzanotte, chiaro, contrasto elevato; impostazioni dell'editor personalizzabili.
 - Pacchetti Python (numpy, pandas, …) scaricati automaticamente alla prima importazione.
 
@@ -34,12 +35,37 @@ npm run dev
 
 Build di produzione: `npm run build` (output in `dist/`, pubblicato su GitHub Pages dal workflow `.github/workflows/pages.yml`).
 
+## Modalità aula (lezione sulla rete locale)
+
+Il PC del docente fa da server per la classe: nessun database e nessun account, funziona anche senza internet
+purché docente e studenti siano sulla stessa rete (Wi-Fi della scuola o hotspot).
+
+1. Sul PC del docente (serve [Node.js](https://nodejs.org) 20 o successivo, solo la prima volta `npm install`):
+   ```bash
+   npm run aula
+   ```
+   Il terminale mostra l’indirizzo per gli studenti (es. `http://192.168.1.20:5173/`) e un QR code.
+2. Il docente apre l’indirizzo, crea o apre un progetto, va su **Lezione live** e preme **Avvia lezione**.
+   Con **Proietta** mostra a schermo intero indirizzo, codice a 6 cifre e QR code.
+3. Gli studenti aprono l’indirizzo, scrivono nome e codice e premono **Entra**: vedono il codice in tempo reale,
+   possono eseguirlo sul proprio PC e, a fine lezione, tenerne una copia.
+
+Note:
+- **Solo visione**: solo il docente scrive; **Tutti scrivono**: il codice è condiviso come un documento.
+- **Segui il docente**: lo studente vede sempre il file e la riga su cui sta scrivendo il docente
+  (si disattiva se lo studente apre un altro file).
+- Se il sistema operativo chiede il permesso del firewall, consenti l’accesso sulle reti private.
+- Alcune reti scolastiche isolano i dispositivi tra loro: in quel caso usa un hotspot.
+- Porta diversa: `PORT=8080 npm run aula` (su Windows: `set PORT=8080 && npm run aula`).
+- I contenuti condivisi restano solo nella memoria del server e spariscono quando lo chiudi (`Ctrl+C`);
+  ognuno conserva la propria copia nel browser.
+
 ## Opzioni (`.env`)
 
 | Variabile | A cosa serve |
 | --- | --- |
 | `VITE_PISTON_URL` | Server [Piston](https://github.com/engineer-man/piston) per eseguire i linguaggi compilati (`docker compose up -d`, poi `scripts/install-runtimes.sh`). |
-| `VITE_COLLAB_WS_URL` | Relay y-websocket per le sessioni live tra computer diversi (`npm run collab-server`). Senza relay la sessione funziona tra schede dello stesso browser. |
+| `VITE_COLLAB_WS_URL` | Relay y-websocket esterno per le lezioni live quando l’app è pubblicata altrove (es. GitHub Pages). Con `npm run aula` non serve. |
 
 ## Scorciatoie principali
 

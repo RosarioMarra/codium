@@ -14,6 +14,8 @@ export interface ProjectMeta {
   updatedAt: string;
   /** progetto aperto da una sessione live di qualcun altro */
   live?: boolean;
+  /** codice della sessione live/lezione avviata da questo progetto */
+  liveRoom?: string;
 }
 
 export interface ProjectData {
