@@ -1,0 +1,180 @@
+import * as Y from 'yjs';
+import * as awarenessProtocol from 'y-protocols/awareness';
+import { WebsocketProvider } from 'y-websocket';
+import type { ChatMessage, WsFile } from './types';
+
+export const toB64 = (u: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+export const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+export const PEER_COLORS = ['#f97316', '#22c55e', '#06b6d4', '#a855f7', '#ec4899', '#eab308', '#3b82f6', '#ef4444'];
+export const RELAY_URL = (import.meta.env.VITE_COLLAB_WS_URL as string | undefined) ?? '';
+
+export interface PeerInfo {
+  clientId: number;
+  userId: string;
+  name: string;
+  color: string;
+  file?: string;
+}
+
+export type Transport = 'tabs' | 'relay';
+
+/**
+ * Documento condiviso di un progetto:
+ *  - files: Y.Map<path, Y.Text>
+ *  - chat:  Y.Array<ChatMessage>
+ * Sincronizzato tra le schede dello stesso browser (BroadcastChannel) e,
+ * se configurato, tra dispositivi tramite un relay y-websocket (nessun database).
+ */
+export class CollabSession {
+  readonly doc = new Y.Doc();
+  readonly awareness = new awarenessProtocol.Awareness(this.doc);
+  readonly files = this.doc.getMap<Y.Text>('files');
+  readonly chat = this.doc.getArray<ChatMessage>('chat');
+  readonly transports: Transport[] = [];
+  private bc: BroadcastChannel | null = null;
+  private ws: WebsocketProvider | null = null;
+  private readonly room: string;
+
+  constructor(room: string, user: { id: string; name: string }) {
+    this.room = room;
+    const color = PEER_COLORS[this.doc.clientID % PEER_COLORS.length];
+    this.awareness.setLocalStateField('user', { id: user.id, name: user.name, color });
+  }
+
+  /** Ripristina lo stato salvato o, al primo avvio, crea i file. */
+  init(yState: string | undefined, files: WsFile[]) {
+    if (yState) {
+      Y.applyUpdate(this.doc, fromB64(yState), 'load');
+    } else if (files.length) {
+      // clientID fisso: due copie con lo stesso contenuto iniziale producono
+      // aggiornamenti identici, che Yjs deduplica invece di duplicare il testo.
+      const tmp = new Y.Doc();
+      tmp.clientID = 0;
+      const m = tmp.getMap<Y.Text>('files');
+      tmp.transact(() => files.forEach((f) => m.set(f.path, new Y.Text(f.content))));
+      Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(tmp), 'load');
+    }
+  }
+
+  connect() {
+    // 1) schede dello stesso browser
+    if ('BroadcastChannel' in window) {
+      const bc = new BroadcastChannel(`codium-collab:${this.room}`);
+      this.bc = bc;
+      // Protocollo a due passi (come y-protocols/sync): chi entra invia il proprio state vector,
+      // chi risponde manda ciò che manca e a sua volta chiede ciò che manca a lui.
+      bc.onmessage = (e) => {
+        const m = e.data as { t: string; u?: Uint8Array; to?: number; from?: number; sv?: Uint8Array; last?: boolean };
+        const me = this.doc.clientID;
+        if (m.t === 'y') Y.applyUpdate(this.doc, m.u!, this);
+        else if (m.t === 'aw') awarenessProtocol.applyAwarenessUpdate(this.awareness, m.u!, this);
+        else if (m.t === 'req') {
+          bc.postMessage({ t: 'res', to: m.from, from: me, u: Y.encodeStateAsUpdate(this.doc, m.sv), sv: Y.encodeStateVector(this.doc) });
+          bc.postMessage({ t: 'aw', u: awarenessProtocol.encodeAwarenessUpdate(this.awareness, [...this.awareness.getStates().keys()]) });
+        } else if (m.t === 'res' && m.to === me) {
+          Y.applyUpdate(this.doc, m.u!, this);
+          if (!m.last && m.sv) bc.postMessage({ t: 'res', to: m.from, from: me, u: Y.encodeStateAsUpdate(this.doc, m.sv), last: true });
+        }
+      };
+      this.doc.on('update', this.onUpdate);
+      this.awareness.on('update', this.onAwareness);
+      bc.postMessage({ t: 'req', from: this.doc.clientID, sv: Y.encodeStateVector(this.doc) });
+      this.onAwareness({ added: [this.doc.clientID], updated: [], removed: [] }, null);
+      this.transports.push('tabs');
+    }
+    // 2) dispositivi diversi tramite relay
+    if (RELAY_URL) {
+      try {
+        this.ws = new WebsocketProvider(RELAY_URL, `codium-${this.room}`, this.doc, { awareness: this.awareness });
+        this.transports.push('relay');
+      } catch {
+        this.ws = null;
+      }
+    }
+  }
+
+  get relayConnected() {
+    return Boolean(this.ws?.wsconnected);
+  }
+
+  onRelayStatus(cb: (connected: boolean) => void) {
+    if (!this.ws) return () => {};
+    const h = ({ status }: { status: string }) => cb(status === 'connected');
+    this.ws.on('status', h);
+    return () => this.ws?.off('status', h);
+  }
+
+  private onUpdate = (u: Uint8Array, origin: unknown) => {
+    if (origin !== this) this.bc?.postMessage({ t: 'y', u });
+  };
+
+  private onAwareness = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+    if (origin === this) return;
+    this.bc?.postMessage({ t: 'aw', u: awarenessProtocol.encodeAwarenessUpdate(this.awareness, added.concat(updated, removed)) });
+  };
+
+  text(path: string): Y.Text | undefined {
+    return this.files.get(path);
+  }
+
+  paths(): string[] {
+    return [...this.files.keys()].sort();
+  }
+
+  snapshot(): { files: WsFile[]; yState: string } {
+    return {
+      files: this.paths().map((p) => ({ path: p, content: this.files.get(p)!.toString() })),
+      yState: toB64(Y.encodeStateAsUpdate(this.doc)),
+    };
+  }
+
+  addFile(path: string, content = '') {
+    this.doc.transact(() => this.files.set(path, new Y.Text(content)));
+  }
+
+  renameFile(from: string, to: string) {
+    const t = this.files.get(from);
+    if (!t) return;
+    this.doc.transact(() => {
+      this.files.set(to, new Y.Text(t.toString()));
+      this.files.delete(from);
+    });
+  }
+
+  deleteFile(path: string) {
+    this.files.delete(path);
+  }
+
+  sendChat(msg: ChatMessage) {
+    this.chat.push([msg]);
+    if (this.chat.length > 300) this.chat.delete(0, this.chat.length - 300);
+  }
+
+  setActiveFile(path: string | undefined) {
+    this.awareness.setLocalStateField('file', path);
+  }
+
+  peers(): PeerInfo[] {
+    const out: PeerInfo[] = [];
+    this.awareness.getStates().forEach((s, clientId) => {
+      const st = s as { user?: { id: string; name: string; color: string }; file?: string };
+      if (st.user) out.push({ clientId, userId: st.user.id, name: st.user.name, color: st.user.color, file: st.file });
+    });
+    return out;
+  }
+
+  destroy() {
+    awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], 'local');
+    this.doc.off('update', this.onUpdate);
+    this.awareness.off('update', this.onAwareness);
+    this.bc?.close();
+    this.ws?.destroy();
+    this.awareness.destroy();
+    this.doc.destroy();
+  }
+}
