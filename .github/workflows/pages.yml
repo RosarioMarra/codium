@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   pages: write
+  actions: read
   id-token: write
 
 concurrency:
@@ -38,5 +39,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Se in Impostazioni > Pages la sorgente è ancora "Deploy from a branch", GitHub pubblica anche
+      # i file sorgente (pagina bianca): aspetta che finisca e pubblica dopo, così vince la versione compilata.
+      - name: Attendi la pubblicazione automatica dal branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=30" \
+              --jq '[.workflow_runs[] | select(.name == "pages build and deployment" and .status != "completed")] | length')
+            [ "$n" = "0" ] && break
+            sleep 5
+          done
+          sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
