@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FolderOpen, Upload, Link2, Radio, Search, MoreHorizontal, Pencil, Copy, Download, Trash2, HardDrive, Sparkles, Moon, Sun, Zap, ShieldCheck, Users, Cpu } from 'lucide-react';
+import { FolderOpen, Upload, Link2, Radio, Search, MoreHorizontal, Pencil, Copy, Download, Trash2, HardDrive, Sparkles, Zap, ShieldCheck, Users, Cpu } from 'lucide-react';
 import { LANGUAGES, getLanguage, languageFromPath } from '../lib/languages';
 import { TEMPLATES, type TemplateFile } from '../lib/templates';
 import { createProject, deleteProject, duplicateProject, loadProject, saveProject, updateMeta, useProjects, type ProjectMeta } from '../lib/projects';
@@ -13,6 +13,7 @@ import { toast } from '../lib/toast';
 import { useDialog } from '../components/dialogs';
 import { Button, Input, timeAgo } from '../components/ui';
 import { ContextMenu, type MenuState } from '../ide/ContextMenu';
+import TopBar from '../components/TopBar';
 
 /** Indovina il linguaggio principale da un insieme di file. */
 export function guessLanguage(files: TemplateFile[]): string {
@@ -29,7 +30,6 @@ export default function Home() {
   const navigate = useNavigate();
   const projects = useProjects();
   const dialog = useDialog();
-  const settings = useSettings();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -38,7 +38,7 @@ export default function Home() {
   const dirRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.title = 'Codium — IDE online';
+    document.title = 'Editor · Codium';
   }, []);
 
   const list = useMemo(
@@ -113,23 +113,7 @@ export default function Home() {
         await importFiles(files, first?.isDirectory ? first.name : 'Progetto importato');
       }}
     >
-      <header className="sticky top-0 z-10 border-b border-ide-border bg-ide-bg/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-6">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-ide-accent text-sm font-black text-ide-accent-fg">{'{}'}</span>
-          <span className="text-lg font-bold tracking-tight">Codium</span>
-          <span className="hidden text-sm text-ide-dim sm:inline">IDE nel browser</span>
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              className="flex size-8 items-center justify-center rounded-md text-ide-muted hover:bg-ide-hover"
-              title="Cambia tema"
-              aria-label="Cambia tema"
-              onClick={() => setSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
-            >
-              {settings.theme === 'light' ? <Moon className="size-4" /> : <Sun className="size-4" />}
-            </button>
-          </div>
-        </div>
-      </header>
+      <TopBar />
 
       <main className="mx-auto max-w-6xl space-y-12 px-6 py-10">
         <section className="space-y-5">
@@ -244,7 +228,7 @@ export default function Home() {
         <section className="grid gap-4 border-t border-ide-border pt-8 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {[
             [Zap, 'Esecuzione istantanea', 'Python, JS/TS e SQL girano nel browser con WebAssembly, con input interattivo.'],
-            [ShieldCheck, 'Tutto in locale', 'Nessun account e nessun database: i progetti restano nel browser o nelle tue cartelle.'],
+            [ShieldCheck, 'Tutto in locale', 'I progetti restano nel browser o nelle tue cartelle: l’editor funziona anche senza account.'],
             [Users, 'Collaborazione live', 'Cursori, modifiche e chat in tempo reale con un link.'],
             [Cpu, 'Editor completo', 'IntelliSense, Emmet, ricerca globale, anteprima live, formattazione e temi.'],
           ].map(([Icon, title, text]) => {
@@ -273,8 +257,8 @@ export default function Home() {
 /** Riquadro "Entra in una lezione" con codice. */
 function JoinBox({ prominent }: { prominent: boolean }) {
   const navigate = useNavigate();
-  const settings = useSettings();
   const [code, setCode] = useState('');
+  const settings = useSettings();
   const [name, setName] = useState(settings.userName);
   const ok = /^\d{6}$/.test(code.trim()) && name.trim();
   return (

@@ -4,7 +4,9 @@ import * as Y from 'yjs';
 import { MonacoBinding } from 'y-monaco';
 import { monaco } from '../lib/monaco';
 import { CollabSession, type ChatMessage, type PeerInfo } from '../lib/collab';
-import { getMeta, saveProject, updateMeta, uid, type ProjectData, type ProjectMeta } from '../lib/projects';
+import { getMeta, saveProject, updateMeta, uid, type LessonLink, type ProjectData, type ProjectMeta } from '../lib/projects';
+import { watchRoomMeta } from '../lib/cloudProvider';
+import { endLesson, setLessonMode, syncLessonMembers } from '../lib/school';
 import { getSettings, displayName } from '../lib/settings';
 import { monacoLanguageFor, isRunnable, runKindFor } from '../lib/languages';
 import { hasPermission, loadHandle, makeDir, readFolder, removePath, writeFile } from '../lib/localfs';
@@ -33,6 +35,8 @@ export interface WsState {
   hostId: number | null;
   ended: boolean;
   relay: 'none' | 'connecting' | 'connected' | 'disconnected';
+  /** lezione di classe online (Firebase) */
+  lesson: LessonLink | null;
   peers: PeerInfo[];
   chat: ChatMessage[];
   disk: DiskStatus;
@@ -48,6 +52,7 @@ export class Workspace {
   readonly session: CollabSession;
   readonly isGuest: boolean;
   private offRelay: () => void = () => {};
+  private offCloud: () => void = () => {};
   private models = new Map<string, monaco.editor.ITextModel>();
   private bindings = new Map<string, MonacoBinding>();
   private viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>();
@@ -59,13 +64,15 @@ export class Workspace {
   private dirtyTimer = 0;
   private autoSaveTimer = 0;
   private ls = new Set<() => void>();
+  private offChat: () => void = () => {};
   private destroyed = false;
   state: WsState;
 
   constructor(meta: ProjectMeta, data: ProjectData) {
     this.id = meta.id;
     this.isGuest = Boolean(meta.live);
-    const room = this.isGuest ? meta.id.replace(/^live-/, '') : meta.liveRoom ?? null;
+    const lesson = meta.lesson ?? null;
+    const room = lesson && this.isGuest ? lesson.sessionId : this.isGuest ? meta.id.replace(/^live-/, '') : meta.liveRoom ?? null;
     this.session = new CollabSession(room ?? meta.id, { id: uid(), name: displayName() });
     this.session.init(data.yState, data.files, data.dirs);
     const files = this.session.snapshot().files;
@@ -76,13 +83,13 @@ export class Workspace {
     const active = data.active && paths.includes(data.active) ? data.active : tabs[0] ?? null;
     this.state = {
       paths, dirs: [...this.session.dirs.keys()].sort(), tabs, active, previewTab: null, dirty: new Set(),
-      entry: data.entry ?? null, live: false, room, mode: this.isGuest ? 'edit' : 'view', canEdit: true, follow: true, hostName: null, hostId: null, ended: false, relay: 'none', peers: [], chat: this.session.chat.toArray(),
+      entry: data.entry ?? null, live: false, room, mode: this.isGuest && !lesson ? 'edit' : 'view', canEdit: !(this.isGuest && lesson), follow: true, hostName: null, hostId: null, ended: false, relay: 'none', lesson: this.isGuest ? lesson : null, peers: [], chat: this.session.chat.toArray(),
       disk: meta.kind === 'disk' ? 'unavailable' : 'none', name: meta.name, language: meta.language, savedAt: Date.now(),
     };
     paths.forEach((p) => this.ensureModel(p));
     this.session.files.observe(this.onFilesChanged);
     this.session.dirs.observe(this.onDirsChanged);
-    this.session.chat.observe(this.onChat);
+    this.offChat = this.session.onChatChange(this.onChat);
     this.session.meta.observe(this.onMeta);
     this.session.doc.on('update', this.onDocUpdate);
     this.session.awareness.on('change', this.onAwareness);
@@ -393,7 +400,7 @@ export class Workspace {
   };
 
   private onDirsChanged = () => this.set({ dirs: [...this.session.dirs.keys()].sort() });
-  private onChat = () => this.set({ chat: this.session.chat.toArray() });
+  private onChat = () => this.set({ chat: this.session.chatMessages() });
   private onMeta = () => {
     const m = this.session.meta;
     if (!this.isGuest) return;
@@ -406,16 +413,26 @@ export class Workspace {
     patch.hostId = m.get('host') ? Number(m.get('host')) : null;
     const ended = m.get('ended') === '1';
     patch.canEdit = ended || patch.mode === 'edit';
-    if (ended && !this.state.ended && this.state.live) {
+    if (this.state.lesson) {
+      // nelle lezioni di classe la modalità ufficiale è quella del database
+      delete patch.mode;
+      delete patch.canEdit;
+    }
+    if (ended && !this.state.ended && this.state.live) this.endAsGuest(patch);
+    this.set(patch);
+    updateMeta(this.id, { name: patch.name ?? this.state.name, language: patch.language ?? this.state.language });
+  };
+  private endAsGuest(patch: Partial<WsState>) {
+    {
       patch.ended = true;
       patch.live = false;
       patch.relay = 'none';
       toast('La lezione è terminata: il codice resta nel tuo browser e puoi modificarlo', 'info', 6000);
+      patch.canEdit = true;
+      this.offCloud();
       setTimeout(() => this.session.disconnect(), 200);
     }
-    this.set(patch);
-    updateMeta(this.id, { name: patch.name ?? this.state.name, language: patch.language ?? this.state.language });
-  };
+  }
   private onAwareness = () => {
     const peers = this.session.peers();
     this.set({ peers });
@@ -555,9 +572,15 @@ export class Workspace {
     return !this.isGuest;
   }
 
-  startLive() {
+  startLive(lesson?: LessonLink) {
     if (this.state.live) return;
     let room = this.state.room;
+    if (lesson && !this.isGuest) {
+      room = lesson.sessionId;
+      updateMeta(this.id, { lesson });
+      this.set({ lesson, room });
+    }
+    const cloudLesson = lesson ?? this.state.lesson;
     if (!this.isGuest) {
       if (!room) {
         room = String(Math.floor(100000 + Math.random() * 900000));
@@ -575,7 +598,34 @@ export class Workspace {
       });
     }
     this.session.setUser(displayName());
-    this.session.connect(room!);
+    if (cloudLesson) {
+      let lastErr = 0;
+      this.session.connect(room!, {
+        isTeacher: !this.isGuest,
+        onError: (msg) => {
+          if (Date.now() - lastErr < 4000) return;
+          lastErr = Date.now();
+          toast(/permission/i.test(msg) ? (this.isGuest ? 'Modifica non salvata: il docente ha attivato la sola visione' : 'Accesso alla lezione negato') : `Lezione: ${msg}`, 'err');
+        },
+      });
+      this.offCloud();
+      if (this.isGuest) {
+        let first = true;
+        this.offCloud = watchRoomMeta(room!, (m) => {
+          if (!m) return;
+          const wasFirst = first;
+          first = false;
+          const patch: Partial<WsState> = { mode: m.mode, canEdit: !m.active || m.mode === 'edit' };
+          if (!m.active && this.state.live && !this.state.ended) this.endAsGuest(patch);
+          else if (!wasFirst && m.mode !== this.state.mode && this.state.live) toast(m.mode === 'edit' ? 'Il docente ha abilitato la scrittura per tutti' : 'Il docente ha attivato la sola visione', 'info');
+          this.set(patch);
+        }, () => {
+          toast('Non sei iscritto a questa classe o la lezione non è disponibile', 'err', 6000);
+        });
+      } else {
+        this.offCloud = syncLessonMembers(cloudLesson.classId, cloudLesson.sessionId);
+      }
+    } else this.session.connect(room!);
     this.offRelay();
     this.offRelay = this.session.onRelayStatus((ok) => this.set({ relay: ok ? 'connected' : 'disconnected' }));
     this.set({ live: true, room, ended: false, relay: this.session.hasRelay ? (this.session.relayConnected ? 'connected' : 'connecting') : 'none', peers: this.session.peers() });
@@ -585,11 +635,17 @@ export class Workspace {
   stopLive() {
     if (!this.state.live || this.isGuest) return;
     this.session.meta.set('ended', '1');
+    const lesson = this.state.lesson;
+    if (lesson) void endLesson(lesson.classId, lesson.sessionId);
+    this.offCloud();
+    this.offCloud = () => {};
     setTimeout(() => {
       this.offRelay();
       this.session.disconnect();
-    }, 400);
-    this.set({ live: false, relay: 'none', peers: [] });
+    }, 600);
+    if (lesson) updateMeta(this.id, { lesson: undefined });
+    this.set({ live: false, relay: 'none', peers: [], lesson: null, room: lesson ? null : this.state.room });
+    return lesson;
   }
 
   /** Nuovo codice per la prossima lezione. */
@@ -602,6 +658,7 @@ export class Workspace {
   setMode(mode: 'view' | 'edit') {
     if (this.isGuest) return;
     this.session.meta.set('mode', mode);
+    if (this.state.lesson) void setLessonMode(this.state.lesson.classId, this.state.lesson.sessionId, mode);
     this.set({ mode });
   }
 
@@ -634,6 +691,8 @@ export class Workspace {
   destroy() {
     this.destroyed = true;
     this.offRelay();
+    this.offCloud();
+    this.offChat();
     clearTimeout(this.dirtyTimer);
     clearTimeout(this.autoSaveTimer);
     if (this.persistTimer) {
@@ -643,7 +702,6 @@ export class Workspace {
     this.detachEditor();
     this.session.files.unobserve(this.onFilesChanged);
     this.session.dirs.unobserve(this.onDirsChanged);
-    this.session.chat.unobserve(this.onChat);
     this.session.meta.unobserve(this.onMeta);
     this.session.doc.off('update', this.onDocUpdate);
     this.session.awareness.off('change', this.onAwareness);

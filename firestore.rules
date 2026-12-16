@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// Regole di sicurezza di Codium.
+// Ruoli: student (predefinito), teacher (approvato da un master), master (amministratore).
+// Un utente diventa docente o master solo se un master lo approva o ne ha autorizzato l'email.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function verified() { return request.auth.token.email_verified == true; }
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function me() { return get(userDoc(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(userDoc(request.auth.uid)); }
+    function isMaster() { return hasProfile() && me().role == 'master'; }
+    function isTeacher() { return hasProfile() && me().role in ['teacher', 'master']; }
+    function preMaster() { return verified() && exists(/databases/$(database)/documents/masterEmails/$(myEmail())); }
+    function preTeacher() { return verified() && exists(/databases/$(database)/documents/teacherEmails/$(myEmail())); }
+    function roleAllowed(r) {
+      return r == 'student' || (r == 'teacher' && (preTeacher() || preMaster())) || (r == 'master' && preMaster());
+    }
+    function classDoc(cid) { return /databases/$(database)/documents/classes/$(cid); }
+    function ownsClass(cid) { return signedIn() && get(classDoc(cid)).data.teacherId == request.auth.uid; }
+    function memberOf(cid) { return signedIn() && exists(/databases/$(database)/documents/classes/$(cid)/members/$(request.auth.uid)); }
+
+    // ---------- profili ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isMaster());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.email == myEmail()
+        && roleAllowed(request.resource.data.role)
+        && request.resource.data.get('teacherRequest', null) in [null, 'pending'];
+      allow update: if isMaster() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.email == resource.data.email
+        && (request.resource.data.role == resource.data.role
+            || (request.resource.data.role != 'student' && roleAllowed(request.resource.data.role)))
+        && (request.resource.data.get('teacherRequest', null) == resource.data.get('teacherRequest', null)
+            || request.resource.data.get('teacherRequest', null) in [null, 'pending']));
+      allow delete: if isMaster();
+
+      // indice "le mie classi" dello studente
+      match /classes/{cid} {
+        allow read, delete: if signedIn() && (request.auth.uid == uid || isMaster());
+        allow create, update: if signedIn() && request.auth.uid == uid && memberOf(cid);
+      }
+    }
+
+    // email autorizzate in anticipo dal master
+    match /masterEmails/{email} {
+      allow read: if isMaster() || (signedIn() && email == myEmail());
+      allow write: if isMaster();
+    }
+    match /teacherEmails/{email} {
+      allow read: if isMaster() || (signedIn() && email == myEmail());
+      allow write: if isMaster();
+    }
+
+    // ---------- classi ----------
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.teacherId == request.auth.uid || isMaster());
+    }
+
+    match /classes/{cid} {
+      allow read: if signedIn() && (resource.data.teacherId == request.auth.uid || isMaster() || memberOf(cid));
+      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid;
+      allow update: if signedIn() && ((resource.data.teacherId == request.auth.uid && request.resource.data.teacherId == request.auth.uid) || isMaster());
+      allow delete: if signedIn() && (resource.data.teacherId == request.auth.uid || isMaster());
+
+      match /members/{mid} {
+        allow read: if ownsClass(cid) || isMaster() || (signedIn() && request.auth.uid == mid);
+        allow create: if signedIn() && request.auth.uid == mid && request.resource.data.uid == mid
+          && ((request.resource.data.via == 'code' && request.resource.data.code == get(classDoc(cid)).data.joinCode)
+              || (request.resource.data.via == 'invite' && verified()
+                  && exists(/databases/$(database)/documents/invites/$(cid + '_' + myEmail()))));
+        allow delete: if ownsClass(cid) || isMaster() || (signedIn() && request.auth.uid == mid);
+      }
+      match /sessions/{sid} {
+        allow read: if ownsClass(cid) || isMaster() || memberOf(cid);
+        allow write: if ownsClass(cid) || isMaster();
+      }
+      match /materials/{mid} {
+        allow read: if ownsClass(cid) || isMaster() || memberOf(cid);
+        allow write: if ownsClass(cid) || isMaster();
+      }
+    }
+
+    // inviti per email: lo studente entra nella classe al primo accesso
+    match /invites/{iid} {
+      allow read: if signedIn() && (resource.data.email == myEmail() || resource.data.teacherId == request.auth.uid || isMaster());
+      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid
+        && ownsClass(request.resource.data.classId)
+        && iid == request.resource.data.classId + '_' + request.resource.data.email;
+      allow delete: if signedIn() && (resource.data.email == myEmail() || resource.data.teacherId == request.auth.uid || isMaster());
+    }
+  }
+}

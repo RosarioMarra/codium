@@ -1,12 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
-import './lib/monaco';
 import './index.css';
 import App from './App';
 import { DialogProvider } from './components/dialogs';
 import { applyTheme } from './lib/settings';
 import { loadAulaConfig } from './lib/aula';
+import { AuthProvider } from './lib/auth';
 
 applyTheme();
 
@@ -19,9 +19,11 @@ void loadAulaConfig().then(() =>
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
-      <DialogProvider>
-        <App />
-      </DialogProvider>
+      <AuthProvider>
+        <DialogProvider>
+          <App />
+        </DialogProvider>
+      </AuthProvider>
     </HashRouter>
   </StrictMode>,
   ),

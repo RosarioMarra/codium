@@ -40,9 +40,11 @@ export function IconButton({ title, active, className = '', children, ...rest }:
 
 const fieldCls = 'w-full rounded-md border border-ide-border bg-ide-input px-2.5 py-1.5 text-sm text-ide-fg placeholder:text-ide-dim focus:border-ide-accent focus:outline-none';
 
-export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={`${fieldCls} ${p.className ?? ''}`} />;
-export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={`${fieldCls} ${p.className ?? ''}`} />;
-export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={`${fieldCls} ${p.className ?? ''}`} />;
+/** una larghezza esplicita (w-40…) sostituisce quella predefinita */
+const cls = (extra?: string) => `${/(^|\s)w-/.test(extra ?? '') ? fieldCls.replace('w-full ', '') : fieldCls} ${extra ?? ''}`;
+export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cls(p.className)} />;
+export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cls(p.className)} />;
+export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cls(p.className)} />;
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

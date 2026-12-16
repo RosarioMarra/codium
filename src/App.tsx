@@ -1,19 +1,42 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
-import Home from './pages/Home';
-import IdePage, { LiveJoin, ShareImport } from './pages/IdePage';
+import { lazy, Suspense } from 'react';
+import { Spinner } from './components/ui';
+
+const Home = lazy(() => import('./pages/Home'));
+const ideModule = () => import('./pages/IdePage');
+const IdePage = lazy(ideModule);
+const JoinClass = lazy(() => ideModule().then((m) => ({ default: m.JoinClass })));
+const LessonJoin = lazy(() => ideModule().then((m) => ({ default: m.LessonJoin })));
+const LiveJoin = lazy(() => ideModule().then((m) => ({ default: m.LiveJoin })));
+const ShareImport = lazy(() => ideModule().then((m) => ({ default: m.ShareImport })));
+import Landing from './pages/Landing';
+import Login, { Welcome } from './pages/Login';
+import Dashboard, { RequireAuth } from './pages/Dashboard';
+import ClassPage from './pages/ClassPage';
+import Admin from './pages/Admin';
 import { useToasts } from './lib/toast';
 
 export default function App() {
   return (
     <>
+      <Suspense fallback={<Spinner />}>
       <Routes>
-        <Route index element={<Home />} />
+        <Route index element={<Landing />} />
+        <Route path="accedi" element={<Login />} />
+        <Route path="benvenuto" element={<Welcome />} />
+        <Route path="dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
+        <Route path="classe/:id" element={<RequireAuth><ClassPage /></RequireAuth>} />
+        <Route path="admin" element={<RequireAuth><Admin /></RequireAuth>} />
+        <Route path="lezione/:classId/:sessionId" element={<LessonJoin />} />
+        <Route path="entra/:code" element={<JoinClass />} />
+        <Route path="progetti" element={<Home />} />
         <Route path="p/:id" element={<IdePage />} />
         <Route path="s/:code" element={<ShareImport />} />
         <Route path="live/:room" element={<LiveJoin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <Toaster />
     </>
   );

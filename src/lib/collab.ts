@@ -2,6 +2,7 @@ import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
 import { relayUrl } from './aula';
+import { FirebaseYProvider } from './cloudProvider';
 
 export interface ChatMessage { id: string; userId: string; name: string; color: string; text: string; at: string }
 export interface WsFile { path: string; content: string }
@@ -24,7 +25,7 @@ export interface PeerInfo {
   line?: number;
 }
 
-export type Transport = 'tabs' | 'relay';
+export type Transport = 'tabs' | 'relay' | 'cloud';
 
 /**
  * Documento condiviso di un progetto:
@@ -46,6 +47,9 @@ export class CollabSession {
   readonly transports: Transport[] = [];
   private bc: BroadcastChannel | null = null;
   private ws: WebsocketProvider | null = null;
+  private cloud: FirebaseYProvider | null = null;
+  private cloudChat: ChatMessage[] = [];
+  private chatCbs = new Set<() => void>();
   private room: string;
 
   private user: { id: string; name: string; color: string };
@@ -80,11 +84,30 @@ export class CollabSession {
     }
   }
 
-  connect(room?: string) {
+  /** true se la sessione passa per il database in tempo reale (lezioni di classe) */
+  get isCloud() {
+    return Boolean(this.cloud);
+  }
+
+  connect(room?: string, cloud?: { isTeacher: boolean; onError?: (msg: string) => void }) {
     if (this.connected) return;
     this.connected = true;
     if (room) this.room = room;
     if (!this.awareness.getLocalState()) this.awareness.setLocalState({ user: this.user });
+    if (cloud) {
+      this.cloudChat = [];
+      this.cloud = new FirebaseYProvider(this.room, this.doc, this.awareness, {
+        isTeacher: cloud.isTeacher,
+        onChat: (m) => {
+          this.cloudChat = [...this.cloudChat, m].slice(-300);
+          this.chatCbs.forEach((cb) => cb());
+        },
+      });
+      if (cloud.onError) this.cloud.onError(cloud.onError);
+      void this.cloud.start();
+      this.transports.push('cloud');
+      return;
+    }
     // 1) schede dello stesso browser
     if ('BroadcastChannel' in window) {
       const bc = new BroadcastChannel(`codium-collab:${this.room}`);
@@ -133,18 +156,24 @@ export class CollabSession {
     this.bc = null;
     this.ws?.destroy();
     this.ws = null;
+    this.cloud?.destroy();
+    this.cloud = null;
     this.transports.length = 0;
   }
 
   get hasRelay() {
-    return Boolean(this.ws);
+    return Boolean(this.ws || this.cloud);
   }
 
   get relayConnected() {
-    return Boolean(this.ws?.wsconnected);
+    return this.cloud ? this.cloud.connected : Boolean(this.ws?.wsconnected);
   }
 
   onRelayStatus(cb: (connected: boolean) => void) {
+    if (this.cloud) {
+      const off = this.cloud.onStatus(cb);
+      return () => void off();
+    }
     if (!this.ws) return () => {};
     const h = ({ status }: { status: string }) => cb(status === 'connected');
     this.ws.on('status', h);
@@ -223,7 +252,21 @@ export class CollabSession {
     this.files.delete(path);
   }
 
+  chatMessages(): ChatMessage[] {
+    return this.cloud || this.cloudChat.length ? this.cloudChat : this.chat.toArray();
+  }
+
+  onChatChange(cb: () => void) {
+    this.chatCbs.add(cb);
+    this.chat.observe(cb);
+    return () => {
+      this.chatCbs.delete(cb);
+      this.chat.unobserve(cb);
+    };
+  }
+
   sendChat(msg: ChatMessage) {
+    if (this.cloud) return this.cloud.sendChat(msg);
     this.chat.push([msg]);
     if (this.chat.length > 300) this.chat.delete(0, this.chat.length - 300);
   }
@@ -256,6 +299,7 @@ export class CollabSession {
     this.awareness.off('update', this.onAwareness);
     this.bc?.close();
     this.ws?.destroy();
+    this.cloud?.destroy();
     this.awareness.destroy();
     this.doc.destroy();
   }

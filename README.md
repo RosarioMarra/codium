@@ -1,11 +1,30 @@
-# Codium — IDE nel browser
+# Codium — programmare insieme, in classe e a casa
 
-Un IDE online moderno, ispirato a VS Code: scegli il linguaggio e programma subito.
-Nessun account e nessun database: i progetti restano nel browser o direttamente nelle cartelle del tuo computer.
+Un IDE online moderno, ispirato a VS Code, pensato per la scuola: il docente crea le sue classi, apre un file
+e lo condivide; gli studenti vedono il codice scritto in tempo reale e, se il docente lo consente, scrivono anche loro.
+L'editor si può usare anche senza account: i progetti restano nel browser o nelle cartelle del computer.
 
 **Demo:** https://rosariomarra.github.io/codium/
 
-## Funzioni
+## Classi, docenti e studenti (Firebase)
+
+- **Accesso** con Google oppure con email e password (con verifica dell'email e recupero password).
+- **Ruoli**: *studente* (predefinito), *docente* (approvato da un master), *master* (amministratore).
+  Chi si registra come docente invia una richiesta che il master approva o rifiuta dalla pagina **Amministrazione**;
+  il master può anche autorizzare in anticipo le email dei docenti, nominare altri master e cambiare il ruolo di ogni utente.
+- **Classi**: ogni docente crea e gestisce le proprie classi (nome, materia, sezione, anno). Gli studenti entrano con il
+  codice della classe, con il link/QR da proiettare oppure tramite invito via email (anche un elenco incollato).
+- **Lezioni live**: dalla classe o dall'editor (pannello *Lezione live* → *Condividi con una classe*) il docente avvia una lezione;
+  gli studenti la vedono nella loro area personale ed entrano con un clic. Modalità *solo visione* o *interazione* modificabile
+  in ogni momento, “segui il docente”, presenti e chat. Alla fine il codice resta agli studenti.
+- **Materiali ed esercizi** pubblicati nella classe: gli studenti ne aprono una copia personale.
+
+Dati: Firestore (profili, classi, iscrizioni, lezioni, materiali) e Realtime Database (sincronizzazione del codice durante le lezioni).
+La sicurezza è garantita dalle regole in `firestore.rules` e `database.rules.json`
+(per pubblicarle: `npx firebase-tools deploy --only firestore:rules,database`). Il piano gratuito di Firebase
+consente fino a 100 connessioni simultanee alle lezioni live.
+
+## Funzioni dell'editor
 
 - **Linguaggi**: Python, JavaScript, TypeScript, HTML/CSS/JS, SQL e Markdown girano nel browser (WebAssembly e Web Worker).
   Java, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift e Bash hanno l'editor completo e si eseguono con un server Piston opzionale.

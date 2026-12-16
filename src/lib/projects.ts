@@ -5,6 +5,8 @@ import { getLanguage } from './languages';
 
 export type ProjectKind = 'browser' | 'disk';
 
+export interface LessonLink { classId: string; sessionId: string; className: string }
+
 export interface ProjectMeta {
   id: string;
   name: string;
@@ -16,6 +18,8 @@ export interface ProjectMeta {
   live?: boolean;
   /** codice della sessione live/lezione avviata da questo progetto */
   liveRoom?: string;
+  /** lezione di classe (online) collegata al progetto */
+  lesson?: LessonLink;
 }
 
 export interface ProjectData {
@@ -77,14 +81,14 @@ export function updateMeta(id: string, patch: Partial<ProjectMeta>) {
 }
 
 export async function createProject(opts: {
-  name: string; language: string; files?: TemplateFile[]; entry?: string | null; kind?: ProjectKind; id?: string; live?: boolean; dirs?: string[];
+  name: string; language: string; files?: TemplateFile[]; entry?: string | null; kind?: ProjectKind; id?: string; live?: boolean; dirs?: string[]; lesson?: LessonLink;
 }): Promise<string> {
   const id = opts.id ?? uid();
   const files = opts.files ?? starterFor(opts.language);
   const entry = opts.entry !== undefined ? opts.entry : files.find((f) => f.path === getLanguage(opts.language).mainFile)?.path ?? files[0]?.path ?? null;
   const data: ProjectData = { files, dirs: opts.dirs ?? [], entry, openTabs: entry ? [entry] : [], active: entry };
   await idbSet(`proj:${id}`, data);
-  const meta: ProjectMeta = { id, name: opts.name, language: opts.language, kind: opts.kind ?? 'browser', createdAt: now(), updatedAt: now(), live: opts.live };
+  const meta: ProjectMeta = { id, name: opts.name, language: opts.language, kind: opts.kind ?? 'browser', createdAt: now(), updatedAt: now(), live: opts.live, lesson: opts.lesson };
   writeMetas([meta, ...metas.filter((m) => m.id !== id)]);
   return id;
 }

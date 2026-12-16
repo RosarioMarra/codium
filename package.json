@@ -16,6 +16,7 @@
   "dependencies": {
     "emmet-monaco-es": "^5.7.0",
     "fflate": "^0.8.4",
+    "firebase": "^13.5.1",
     "lib0": "^0.2.120",
     "lucide-react": "^1.88.0",
     "monaco-editor": "^0.52.2",

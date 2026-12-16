@@ -38,7 +38,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
   const st = useSyncExternalStore(ws.subscribe, ws.getState);
   const term = useMemo(() => new TerminalBuffer(), []);
 
-  const [sideView, setSideViewRaw] = useState<SideView>(ws.isGuest ? 'live' : 'explorer');
+  const [sideView, setSideViewRaw] = useState<SideView>(ws.isGuest || ws.state.live ? 'live' : 'explorer');
   const [sideOpen, setSideOpen] = useState(true);
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelTab, setPanelTab] = useState<PanelTab>('terminal');
@@ -244,7 +244,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
       { id: 'terminal.clear', category: 'Terminale', label: 'Pulisci terminale', run: () => term.clear() },
       { id: 'go.line', category: 'Vai', label: 'Vai alla riga…', keys: 'Ctrl+G', run: () => setPalette('line') },
       { id: 'go.file', category: 'Vai', label: 'Vai al file…', keys: 'Ctrl+P', run: () => setPalette('files') },
-      { id: 'go.home', category: 'Vai', label: 'Torna ai progetti', run: () => navigate('/') },
+      { id: 'go.home', category: 'Vai', label: 'Torna ai progetti', run: () => navigate('/progetti') },
       { id: 'help.shortcuts', category: 'Aiuto', label: 'Scorciatoie da tastiera', run: () => setShowKeys(true) },
       ...THEMES.map((t) => ({ id: `theme.${t.id}`, category: 'Tema', label: t.label, run: () => setSettings({ theme: t.id }) })),
     ];
@@ -321,7 +321,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
       <div className="flex h-full flex-col overflow-hidden bg-ide-bg text-ide-fg">
         {!zen && (
           <header className="flex h-10 shrink-0 items-center gap-2 border-b border-ide-border bg-ide-bar px-2">
-            <Link to="/" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Tutti i progetti">
+            <Link to="/progetti" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Tutti i progetti">
               <span className="flex size-6 items-center justify-center rounded-md bg-ide-accent text-[11px] font-black text-ide-accent-fg">{'{}'}</span>
             </Link>
             <button onClick={() => void renameProject()} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Rinomina progetto">
@@ -329,7 +329,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
               <span className="truncate text-sm font-medium">{st.name}</span>
               {st.disk !== 'none' && <span className="rounded bg-ide-active px-1.5 text-[10px] text-ide-muted">cartella locale</span>}
               {ws.isGuest && <span className="rounded bg-ide-ok/20 px-1.5 text-[10px] text-ide-ok">{st.ended ? 'lezione terminata' : st.mode === 'view' ? 'lezione · solo visione' : 'lezione'}</span>}
-              {ws.isHost && st.live && <span className="rounded bg-ide-ok/20 px-1.5 font-mono text-[10px] text-ide-ok">lezione {st.room}</span>}
+              {ws.isHost && st.live && <span className="rounded bg-ide-ok/20 px-1.5 font-mono text-[10px] text-ide-ok">{st.lesson ? `live · ${st.lesson.className}` : `lezione ${st.room}`}</span>}
             </button>
             <div className="flex flex-1 justify-center px-2">
               <button
@@ -413,7 +413,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
                 );
               })}
               <div className="flex-1" />
-              <Link to="/" title="Tutti i progetti" aria-label="Tutti i progetti" className="flex size-10 items-center justify-center rounded-lg text-ide-dim hover:text-ide-muted"><Home className="size-5" strokeWidth={1.6} /></Link>
+              <Link to="/progetti" title="Tutti i progetti" aria-label="Tutti i progetti" className="flex size-10 items-center justify-center rounded-lg text-ide-dim hover:text-ide-muted"><Home className="size-5" strokeWidth={1.6} /></Link>
               <button
                 title="Impostazioni"
                 aria-label="Impostazioni"
