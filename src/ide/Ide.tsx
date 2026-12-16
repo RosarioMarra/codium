@@ -5,6 +5,7 @@ import {
   Files, Search, Play, Radio, Settings, Home, Square, Share2, PanelLeft, PanelBottom, Columns2, Command as CmdIcon, Download, Link2, ChevronDown, Eye,
 } from 'lucide-react';
 import { monaco } from '../lib/monaco';
+import { LogoMark } from '../components/LogoMark';
 import { IdeCtx, type Command, type IdeApi, type PanelTab, type Problem, type SideView } from './context';
 import type { Workspace } from './workspace';
 import { TerminalBuffer } from './terminal';
@@ -322,7 +323,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
         {!zen && (
           <header className="flex h-10 shrink-0 items-center gap-2 border-b border-ide-border bg-ide-bar px-2">
             <Link to="/progetti" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Tutti i progetti">
-              <span className="flex size-6 items-center justify-center rounded-md bg-ide-accent text-[11px] font-black text-ide-accent-fg">{'{}'}</span>
+              <LogoMark size={24} />
             </Link>
             <button onClick={() => void renameProject()} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Rinomina progetto">
               <span className="size-2.5 shrink-0 rounded-sm" style={{ background: lang.color }} />

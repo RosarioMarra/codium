@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth';
 import { LANGUAGES } from '../lib/languages';
 import { Spinner } from '../components/ui';
 import { getAula } from '../lib/aula';
+import { LogoMark } from '../components/LogoMark';
 
 const NAV = [
   ['funzionalita', 'Funzionalità'],
@@ -51,7 +52,7 @@ export default function Landing() {
 function Logo({ light }: { light?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label="Codium, pagina iniziale">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white">{'{}'}</span>
+      <LogoMark size={32} />
       <span className={`text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>Codium</span>
     </Link>
   );

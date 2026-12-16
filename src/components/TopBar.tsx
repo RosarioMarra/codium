@@ -4,11 +4,12 @@ import { LayoutDashboard, FolderCode, ShieldCheck, LogOut, Moon, Sun, ChevronDow
 import { logout, useAuth } from '../lib/auth';
 import { setSettings, useSettings } from '../lib/settings';
 import { Avatar } from './ui';
+import { LogoMark } from './LogoMark';
 
 export function Logo({ small }: { small?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2" aria-label="Codium, pagina iniziale">
-      <span className={`flex items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-black text-white shadow-md shadow-indigo-500/30 ${small ? 'size-7 text-xs' : 'size-8 text-sm'}`}>{'{}'}</span>
+      <LogoMark size={small ? 28 : 32} />
       <span className={`font-bold tracking-tight ${small ? 'text-base' : 'text-lg'}`}>Codium</span>
     </Link>
   );
