@@ -1,18 +1,28 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
-  ArrowRight, Eye, Pencil, Users, School, Play, Zap, ShieldCheck, BookOpen, MonitorPlay, KeyRound, ClipboardList, GraduationCap, Laptop, Sparkles, CheckCircle2,
+  ArrowRight, Check, ChevronDown, Eye, School, MonitorPlay, UserPlus, Terminal, Users, MessageSquare, BookOpen,
+  Globe, ShieldCheck, Lock, Server, KeyRound, ClipboardCheck, Building2, Menu, X, Crosshair,
 } from 'lucide-react';
-import TopBar from '../components/TopBar';
 import { useAuth } from '../lib/auth';
 import { LANGUAGES } from '../lib/languages';
 import { Spinner } from '../components/ui';
 import { getAula } from '../lib/aula';
 
+const NAV = [
+  ['funzionalita', 'Funzionalità'],
+  ['come-funziona', 'Come funziona'],
+  ['scuole', 'Per le scuole'],
+  ['sicurezza', 'Sicurezza'],
+  ['domande', 'Domande'],
+] as const;
+
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
 export default function Landing() {
   const { user, profile, loading } = useAuth();
   useEffect(() => {
-    document.title = 'Codium — Programmare insieme, in classe e a casa';
+    document.title = 'Codium — Il laboratorio di informatica nel browser';
   }, []);
   // in modalità aula (rete locale) si va subito all'editor con il codice della lezione
   if (getAula().aula) return <Navigate to="/progetti" replace />;
@@ -21,259 +31,399 @@ export default function Landing() {
   if (user && !profile) return <Navigate to="/benvenuto" replace />;
 
   return (
-    <div className="h-full overflow-auto bg-ide-bg">
-      <TopBar />
+    <div id="top" className="h-full overflow-auto scroll-smooth bg-white text-slate-900 antialiased [color-scheme:light]">
+      <Header />
+      <Hero />
+      <Facts />
+      <Features />
+      <HowItWorks />
+      <Audiences />
+      <Schools />
+      <Security />
+      <Faq />
+      <FinalCta />
+      <Footer />
+    </div>
+  );
+}
 
-      {/* HERO */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 -z-0 opacity-70" aria-hidden>
-          <div className="absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-600/25 via-violet-600/20 to-sky-500/20 blur-3xl" />
+// ---------- elementi comuni ----------
+function Logo({ light }: { light?: boolean }) {
+  return (
+    <Link to="/" className="flex items-center gap-2.5" aria-label="Codium, pagina iniziale">
+      <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white">{'{}'}</span>
+      <span className={`text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>Codium</span>
+    </Link>
+  );
+}
+
+function Container({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`mx-auto w-full max-w-6xl px-6 ${className}`}>{children}</div>;
+}
+
+function Eyebrow({ children }: { children: ReactNode }) {
+  return <div className="text-sm font-semibold text-indigo-600">{children}</div>;
+}
+
+function SectionHeading({ eyebrow, title, text, center }: { eyebrow: string; title: string; text?: string; center?: boolean }) {
+  return (
+    <div className={center ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{title}</h2>
+      {text && <p className="mt-4 text-lg leading-relaxed text-slate-600">{text}</p>}
+    </div>
+  );
+}
+
+/** Schermata del prodotto incorniciata come una finestra del browser. */
+function Screenshot({ src, alt, label, className = '' }: { src: string; alt: string; label: string; className?: string }) {
+  return (
+    <div className={`overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-[0_30px_80px_-20px_rgba(15,23,42,0.35)] ring-1 ring-slate-900/5 ${className}`}>
+      <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="ml-3 hidden truncate rounded bg-white px-2 py-0.5 text-[11px] text-slate-400 ring-1 ring-slate-200 sm:block">{label}</span>
+      </div>
+      <img src={src} alt={alt} loading="lazy" className="block w-full" />
+    </div>
+  );
+}
+
+function PrimaryCta({ children, to = '/accedi?registrati' }: { children: ReactNode; to?: string }) {
+  return (
+    <Link to={to} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+      {children}
+    </Link>
+  );
+}
+
+// ---------- sezioni ----------
+function Header() {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+      <Container className="flex h-16 items-center gap-8">
+        <Logo />
+        <nav className="hidden items-center gap-6 lg:flex" aria-label="Sezioni">
+          {NAV.map(([id, label]) => (
+            <button key={id} onClick={() => scrollTo(id)} className="text-sm font-medium text-slate-600 transition hover:text-slate-900">{label}</button>
+          ))}
+        </nav>
+        <div className="ml-auto hidden items-center gap-3 sm:flex">
+          <Link to="/progetti" className="text-sm font-medium text-slate-600 hover:text-slate-900">Editor</Link>
+          <span className="h-5 w-px bg-slate-200" />
+          <Link to="/accedi" className="text-sm font-medium text-slate-700 hover:text-slate-900">Accedi</Link>
+          <Link to="/accedi?registrati" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700">Registrati</Link>
         </div>
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pt-16 pb-20 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-ide-border bg-ide-raised/70 px-3 py-1 text-xs font-medium text-ide-muted">
-              <Sparkles className="size-3.5 text-ide-accent" /> Pensato per le scuole
-            </span>
-            <h1 className="mt-5 text-4xl leading-[1.1] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
-              La classe che <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-sky-400 bg-clip-text text-transparent">programma insieme</span>, in tempo reale.
-            </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-ide-muted">
-              Codium è un ambiente di programmazione online per docenti e studenti. Il docente crea le classi, apre un file e lo condivide:
-              gli studenti vedono il codice comparire sul loro schermo mentre viene scritto e, quando il docente lo decide, possono scrivere anche loro.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/accedi?registrati" className="inline-flex items-center gap-2 rounded-lg bg-ide-accent px-5 py-3 font-semibold text-ide-accent-fg shadow-lg shadow-indigo-500/25 transition hover:brightness-110">
-                Inizia gratis <ArrowRight className="size-4" />
-              </Link>
-              <Link to="/accedi" className="inline-flex items-center gap-2 rounded-lg border border-ide-border bg-ide-raised px-5 py-3 font-semibold transition hover:bg-ide-hover">
-                Ho già un account
-              </Link>
-              <Link to="/progetti" className="inline-flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-medium text-ide-muted hover:text-ide-fg">
-                Prova l’editor senza account
-              </Link>
+        <button className="ml-auto rounded-md p-2 text-slate-600 sm:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          {open ? <X className="size-5" /> : <Menu className="size-5" />}
+        </button>
+      </Container>
+      {open && (
+        <div className="border-t border-slate-200 bg-white sm:hidden">
+          <Container className="flex flex-col gap-1 py-3">
+            {NAV.map(([id, label]) => (
+              <button key={id} onClick={() => { setOpen(false); scrollTo(id); }} className="rounded-md px-2 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50">{label}</button>
+            ))}
+            <div className="mt-2 flex gap-2">
+              <Link to="/accedi" className="flex-1 rounded-lg border border-slate-300 py-2 text-center text-sm font-semibold">Accedi</Link>
+              <Link to="/accedi?registrati" className="flex-1 rounded-lg bg-slate-900 py-2 text-center text-sm font-semibold text-white">Registrati</Link>
             </div>
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ide-muted">
-              {['Accesso con Google o email', 'Nulla da installare', 'Funziona su ogni PC della scuola'].map((t) => (
-                <span key={t} className="flex items-center gap-1.5"><CheckCircle2 className="size-4 text-ide-ok" /> {t}</span>
-              ))}
+          </Container>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
+      <div className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,rgba(15,23,42,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(15,23,42,0.04)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" aria-hidden />
+      <Container className="relative pt-16 pb-20 sm:pt-24">
+        <div className="mx-auto max-w-3xl text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">
+            <span className="size-1.5 rounded-full bg-emerald-500" /> Per docenti e studenti delle scuole superiori
+          </span>
+          <h1 className="mt-6 text-4xl leading-[1.1] font-bold tracking-tight text-slate-900 sm:text-6xl">
+            Il laboratorio di informatica, <span className="text-indigo-600">direttamente nel browser</span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-slate-600">
+            Codium è un ambiente di programmazione online per la didattica. Il docente gestisce le proprie classi e condivide il codice
+            in tempo reale; gli studenti seguono la lezione dal proprio computer, eseguono i programmi e, quando il docente lo consente, scrivono insieme a lui.
+          </p>
+          <div className="mt-9 flex flex-wrap justify-center gap-3">
+            <PrimaryCta>Crea un account gratuito <ArrowRight className="size-4" /></PrimaryCta>
+            <button onClick={() => scrollTo('come-funziona')} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50">
+              Scopri come funziona
+            </button>
+          </div>
+          <p className="mt-5 text-sm text-slate-500">Accesso con Google o con email · Nessuna installazione · Funziona su qualsiasi PC o Chromebook</p>
+        </div>
+        <div className="relative mx-auto mt-16 max-w-5xl">
+          <Screenshot label="Lezione · 3ª B Informatica" src="./screens/lezione-docente.jpg" alt="Lezione in corso: il docente scrive un programma Python, cinque studenti collegati, chat e terminale" />
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function Facts() {
+  const facts: [string, string][] = [
+    [`${LANGUAGES.length}`, 'linguaggi supportati, da Python a SQL'],
+    ['0', 'software da installare sui PC del laboratorio'],
+    ['< 1 s', 'perché il codice del docente arrivi agli studenti'],
+    ['UE', 'server europei per i dati di classi e lezioni'],
+  ];
+  return (
+    <section className="border-b border-slate-200">
+      <Container className="grid grid-cols-2 divide-slate-200 py-10 md:grid-cols-4 md:divide-x">
+        {facts.map(([v, l]) => (
+          <div key={l} className="px-4 py-3 text-center md:px-8">
+            <div className="text-3xl font-bold tracking-tight text-slate-900">{v}</div>
+            <div className="mt-1 text-sm text-slate-500">{l}</div>
+          </div>
+        ))}
+      </Container>
+    </section>
+  );
+}
+
+function Features() {
+  const items: [typeof MonitorPlay, string, string][] = [
+    [MonitorPlay, 'Lezioni in tempo reale', 'Ogni carattere scritto dal docente compare immediatamente sugli schermi della classe, con il cursore e la riga evidenziati.'],
+    [Eye, 'Solo visione o interazione', 'Il docente decide in ogni momento se gli studenti possono soltanto guardare o scrivere nello stesso file.'],
+    [Crosshair, 'Segui il docente', 'Gli studenti vengono portati automaticamente sul file e sulla riga su cui il docente sta lavorando.'],
+    [Terminal, 'Esecuzione nel browser', 'Python, JavaScript, TypeScript e SQL si eseguono sul PC dello studente, con input interattivo e terminale.'],
+    [MessageSquare, 'Chat della lezione', 'Le domande arrivano al docente senza interrompere la spiegazione e restano visibili a tutta la classe.'],
+    [BookOpen, 'Materiali ed esercizi', 'Codice delle lezioni, esempi e consegne pubblicati nella classe: ogni studente ne apre una copia personale.'],
+  ];
+  return (
+    <section id="funzionalita" className="scroll-mt-16 py-24">
+      <Container>
+        <SectionHeading eyebrow="Funzionalità" title="Tutto ciò che serve per insegnare a programmare" text="Un editor professionale, lo stesso motore di Visual Studio Code, con gli strumenti pensati per la lezione in aula e a distanza." />
+        <div className="mt-14 grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map(([Icon, title, text]) => (
+            <div key={title}>
+              <span className="flex size-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100"><Icon className="size-5" /></span>
+              <h3 className="mt-4 text-base font-semibold text-slate-900">{title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
             </div>
-          </div>
-          <HeroMock />
+          ))}
         </div>
-      </section>
-
-      {/* COME FUNZIONA */}
-      <section className="border-y border-ide-border bg-ide-side/60">
-        <div className="mx-auto max-w-6xl px-6 py-20">
-          <SectionTitle kicker="Come funziona" title="Dalla prima lezione al primo programma, in tre passi" />
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {[
-              [School, '1. Crea la classe', 'Il docente crea le sue classi (es. “3ª B Informatica”) e invita gli studenti via email oppure con un codice o un QR da proiettare.'],
-              [MonitorPlay, '2. Avvia la lezione', 'Apri un file in Python, JavaScript, SQL o HTML e condividilo con la classe. Ogni tasto che premi appare sugli schermi degli studenti.'],
-              [Pencil, '3. Decidi chi scrive', 'In “solo visione” gli studenti seguono e possono eseguire il codice. In “interazione” scrivono con te, come in un documento condiviso.'],
-            ].map(([Icon, title, text]) => {
-              const I = Icon as typeof School;
-              return (
-                <div key={title as string} className="rounded-2xl border border-ide-border bg-ide-bg p-6">
-                  <span className="flex size-11 items-center justify-center rounded-xl bg-ide-accent/15 text-ide-accent"><I className="size-5" /></span>
-                  <h3 className="mt-4 text-lg font-semibold">{title as string}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ide-muted">{text as string}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* DOCENTI / STUDENTI */}
-      <section className="mx-auto max-w-6xl px-6 py-20">
-        <div className="grid gap-6 lg:grid-cols-2">
-          <AudienceCard
-            icon={<GraduationCap className="size-6" />}
-            title="Per i docenti"
-            color="from-indigo-500 to-violet-600"
-            items={[
-              'Classi illimitate, ognuna con il suo elenco di studenti',
-              'Iscrizione con codice, QR proiettabile o invito per email',
-              'Lezione live: “solo visione” o “interazione” con un clic',
-              'Gli studenti seguono automaticamente file e riga su cui lavori',
-              'Materiali ed esercizi pubblicati nella classe, sempre disponibili',
-              'Chat della lezione per domande senza interrompere',
-            ]}
-          />
-          <AudienceCard
-            icon={<Laptop className="size-6" />}
-            title="Per gli studenti"
-            color="from-emerald-500 to-teal-600"
-            items={[
-              'Un solo accesso, con Google o con la propria email',
-              'Le lezioni in corso compaiono nell’area personale: si entra con un clic',
-              'Il codice del docente si può eseguire subito, anche con input',
-              'A fine lezione il codice resta: si salva una copia e si continua a casa',
-              'Editor professionale: suggerimenti, errori evidenziati, terminale',
-              'Nessuna installazione, funziona anche su Chromebook',
-            ]}
-          />
-        </div>
-      </section>
-
-      {/* LINGUAGGI */}
-      <section className="border-y border-ide-border bg-ide-side/60">
-        <div className="mx-auto max-w-6xl px-6 py-16">
-          <SectionTitle kicker="Linguaggi" title="Si scrive e si esegue direttamente nel browser" />
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
+        <div className="mt-16 rounded-2xl border border-slate-200 bg-slate-50 p-6">
+          <div className="text-center text-xs font-semibold tracking-wider text-slate-500 uppercase">Linguaggi disponibili</div>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
             {LANGUAGES.map((l) => (
-              <span key={l.id} className="flex items-center gap-2 rounded-xl border border-ide-border bg-ide-bg px-3 py-2 text-sm font-medium">
-                <span className="flex size-7 items-center justify-center rounded-md font-mono text-[10px] font-bold text-white" style={{ background: l.color }}>{l.short}</span>
-                {l.label}
+              <span key={l.id} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span className="size-2 rounded-full" style={{ background: l.color }} /> {l.label}
               </span>
             ))}
           </div>
-          <div className="mt-12 grid gap-6 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              [Zap, 'Esecuzione istantanea', 'Python, JavaScript, TypeScript e SQL girano sul PC dello studente, senza server.'],
-              [Play, 'Programmi interattivi', 'input() funziona davvero: il terminale chiede e il programma aspetta la risposta.'],
-              [BookOpen, 'Anteprima web live', 'HTML, CSS e JavaScript con anteprima che si aggiorna mentre scrivi.'],
-              [ShieldCheck, 'Dati al sicuro', 'Ogni classe è visibile solo al suo docente e ai suoi studenti, grazie a regole di accesso sul server.'],
-            ].map(([Icon, title, text]) => {
-              const I = Icon as typeof Zap;
-              return (
-                <div key={title as string}>
-                  <I className="size-5 text-ide-accent" />
-                  <div className="mt-2 font-semibold">{title as string}</div>
-                  <p className="mt-1 text-ide-muted">{text as string}</p>
-                </div>
-              );
-            })}
-          </div>
         </div>
-      </section>
-
-      {/* PER LE SCUOLE */}
-      <section className="mx-auto max-w-6xl px-6 py-20">
-        <div className="grid items-center gap-10 lg:grid-cols-2">
-          <div>
-            <SectionTitle kicker="Per le scuole" title="Un amministratore, tanti docenti, nessuna confusione" left />
-            <p className="mt-4 leading-relaxed text-ide-muted">
-              Chiunque può registrarsi come studente. Chi si registra come docente viene verificato da un amministratore (master) prima di poter creare classi.
-              Il master può anche autorizzare in anticipo le email dei docenti della propria scuola e nominare altri master.
-            </p>
-          </div>
-          <div className="space-y-3">
-            {[
-              [KeyRound, 'Ruoli chiari', 'Studente, docente e master: ognuno vede solo ciò che gli spetta.'],
-              [ClipboardList, 'Verifica dei docenti', 'Le richieste dei nuovi docenti arrivano al master, che le approva o le rifiuta.'],
-              [Users, 'Ogni docente gestisce le sue classi', 'Studenti, inviti, lezioni e materiali restano nelle mani di chi insegna.'],
-            ].map(([Icon, title, text]) => {
-              const I = Icon as typeof KeyRound;
-              return (
-                <div key={title as string} className="flex gap-4 rounded-2xl border border-ide-border bg-ide-side p-4">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ide-accent/15 text-ide-accent"><I className="size-5" /></span>
-                  <div>
-                    <div className="font-semibold">{title as string}</div>
-                    <p className="text-sm text-ide-muted">{text as string}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="mx-auto max-w-6xl px-6 pb-20">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-600 p-10 text-center text-white shadow-2xl sm:p-14">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Pronto per la prossima lezione?</h2>
-          <p className="mx-auto mt-3 max-w-xl text-white/80">Crea il tuo account in pochi secondi. Se sei un docente, la tua richiesta verrà verificata dall’amministratore della piattaforma.</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/accedi?registrati" className="rounded-lg bg-white px-6 py-3 font-semibold text-indigo-700 hover:bg-white/90">Registrati</Link>
-            <Link to="/accedi" className="rounded-lg border border-white/40 px-6 py-3 font-semibold text-white hover:bg-white/10">Accedi</Link>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-ide-border">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-sm text-ide-dim">
-          <span>© {new Date().getFullYear()} Codium · Ambiente di programmazione per la scuola</span>
-          <Link to="/progetti" className="hover:text-ide-fg">Apri l’editor</Link>
-        </div>
-      </footer>
-    </div>
+      </Container>
+    </section>
   );
 }
 
-function SectionTitle({ kicker, title, left }: { kicker: string; title: string; left?: boolean }) {
+function HowItWorks() {
+  const steps: [typeof School, string, string, string, string, string][] = [
+    [School, 'Classe · Studenti', 'Crea la classe e iscrivi gli studenti', 'Il docente crea le proprie classi e invita gli studenti via email, oppure proietta il codice o il QR della classe: bastano pochi secondi.', './screens/classe.jpg', 'Pagina della classe con elenco studenti, codice di iscrizione e inviti via email'],
+    [MonitorPlay, 'Lezione · vista del docente', 'Avvia la lezione e scrivi il codice', 'Apri un nuovo file o un progetto già pronto e condividilo con la classe. Scegli se gli studenti possono solo guardare o anche scrivere.', './screens/lezione-docente.jpg', 'Editor del docente durante la lezione'],
+    [Users, 'Lezione · vista dello studente', 'Gli studenti seguono ed eseguono', 'Gli studenti entrano dalla loro area personale con un clic, vedono il codice comparire in tempo reale e lo eseguono sul proprio PC.', './screens/lezione-studente.jpg', 'Vista dello studente durante la lezione'],
+  ];
   return (
-    <div className={left ? '' : 'text-center'}>
-      <div className="text-xs font-semibold uppercase tracking-[0.2em] text-ide-accent">{kicker}</div>
-      <h2 className="mt-2 text-3xl font-bold tracking-tight">{title}</h2>
-    </div>
+    <section id="come-funziona" className="scroll-mt-16 border-y border-slate-200 bg-slate-50 py-24">
+      <Container>
+        <SectionHeading center eyebrow="Come funziona" title="Una lezione pronta in tre passaggi" />
+        <div className="mt-16 space-y-20">
+          {steps.map(([Icon, label, title, text, img, alt], i) => (
+            <div key={title} className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr]">
+              <div className={i % 2 ? 'lg:order-2' : ''}>
+                <div className="flex items-center gap-3">
+                  <span className="flex size-9 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">{i + 1}</span>
+                  <Icon className="size-5 text-slate-400" />
+                </div>
+                <h3 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{title}</h3>
+                <p className="mt-3 leading-relaxed text-slate-600">{text}</p>
+              </div>
+              <Screenshot label={label} src={img} alt={alt} className={i % 2 ? 'lg:order-1' : ''} />
+            </div>
+          ))}
+        </div>
+      </Container>
+    </section>
   );
 }
 
-function AudienceCard({ icon, title, color, items }: { icon: React.ReactNode; title: string; color: string; items: string[] }) {
-  return (
-    <div className="rounded-3xl border border-ide-border bg-ide-side p-8">
-      <span className={`flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white ${color}`}>{icon}</span>
-      <h3 className="mt-5 text-2xl font-bold">{title}</h3>
-      <ul className="mt-5 space-y-3">
+function Audiences() {
+  const col = (title: string, subtitle: string, items: string[]) => (
+    <div className="rounded-2xl border border-slate-200 bg-white p-8">
+      <h3 className="text-xl font-bold text-slate-900">{title}</h3>
+      <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+      <ul className="mt-6 space-y-3">
         {items.map((t) => (
-          <li key={t} className="flex gap-2.5 text-sm leading-relaxed text-ide-muted"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ide-ok" /> {t}</li>
+          <li key={t} className="flex gap-3 text-sm leading-relaxed text-slate-700">
+            <Check className="mt-0.5 size-4 shrink-0 text-indigo-600" /> {t}
+          </li>
         ))}
       </ul>
     </div>
   );
+  return (
+    <section className="py-24">
+      <Container>
+        <SectionHeading center eyebrow="Per chi è" title="Pensato per chi insegna e per chi impara" />
+        <div className="mt-14 grid gap-6 lg:grid-cols-2">
+          {col('Docenti', 'Meno tempo sulla tecnica, più tempo sulla spiegazione', [
+            'Classi illimitate, ognuna con il proprio elenco di studenti esportabile',
+            'Iscrizione con codice, QR proiettabile o invito via email dal registro',
+            'Lezione live con modalità “solo visione” o “interazione” attivabile al volo',
+            'Visione dei presenti e del file aperto da ciascuno studente',
+            'Pubblicazione di esempi, esercizi e codice delle lezioni nella classe',
+          ])}
+          {col('Studenti', 'Un ambiente semplice, uguale a scuola e a casa', [
+            'Un unico accesso con l’account Google o con l’email',
+            'Le lezioni in corso compaiono nell’area personale: si entra con un clic',
+            'Il codice del docente si esegue subito, anche quando chiede dati in input',
+            'Alla fine della lezione il codice resta: lo si salva e lo si riprende a casa',
+            'Errori evidenziati e suggerimenti mentre si scrive, come negli IDE professionali',
+          ])}
+        </div>
+      </Container>
+    </section>
+  );
 }
 
-/** Finta finestra della lezione (solo grafica). */
-function HeroMock() {
-  const lines: [string, string][] = [
-    ['#c084fc', 'def media(voti):'],
-    ['#94a3b8', '    """Calcola la media dei voti"""'],
-    ['#e2e8f0', '    return sum(voti) / len(voti)'],
-    ['#e2e8f0', ''],
-    ['#e2e8f0', 'voti = [7, 8, 6.5, 9]'],
-    ['#38bdf8', 'print(f"Media: {media(voti):.2f}")'],
+function Schools() {
+  const items: [typeof KeyRound, string, string][] = [
+    [KeyRound, 'Ruoli distinti', 'Studente, docente e amministratore (master): ciascuno accede solo alle funzioni e ai dati di sua competenza.'],
+    [ClipboardCheck, 'Verifica dei docenti', 'Chi si registra come docente resta in attesa finché un amministratore non ne approva la richiesta.'],
+    [UserPlus, 'Autorizzazioni anticipate', 'L’amministratore può abilitare in anticipo le email istituzionali dei docenti e nominare altri amministratori.'],
+    [Building2, 'Ogni docente, le sue classi', 'Studenti, lezioni e materiali sono gestiti dal docente titolare; l’amministratore ha una visione d’insieme.'],
   ];
   return (
-    <div className="relative" aria-hidden>
-      <div className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#0f1117] shadow-2xl shadow-indigo-950/40">
-        <div className="flex items-center gap-2 border-b border-slate-800 bg-[#0b0d12] px-4 py-2.5">
-          <span className="size-3 rounded-full bg-red-400/80" /><span className="size-3 rounded-full bg-amber-400/80" /><span className="size-3 rounded-full bg-emerald-400/80" />
-          <span className="ml-3 rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">media.py</span>
-          <span className="ml-auto flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-400">
-            <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" /> LIVE · 3ª B
-          </span>
-        </div>
-        <div className="grid grid-cols-[1fr_150px]">
-          <pre className="overflow-hidden p-4 font-mono text-[13px] leading-6">
-            {lines.map(([c, t], i) => (
-              <div key={i} className="flex">
-                <span className="w-7 shrink-0 text-right text-slate-600 select-none">{i + 1}</span>
-                <span className="pl-4" style={{ color: c }}>{t}{i === 5 && <span className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 animate-pulse bg-indigo-400" />}</span>
-              </div>
-            ))}
-          </pre>
-          <div className="space-y-2 border-l border-slate-800 p-3 text-[11px] text-slate-300">
-            <div className="font-semibold tracking-wider text-slate-500 uppercase">Presenti · 24</div>
-            {[['Prof. Bianchi', '#818cf8'], ['Giulia R.', '#34d399'], ['Marco T.', '#fb923c'], ['Sara L.', '#f472b6']].map(([n, c]) => (
-              <div key={n} className="flex items-center gap-1.5">
-                <span className="flex size-5 items-center justify-center rounded-full text-[9px] font-bold text-white" style={{ background: c }}>{n[0]}</span>
-                <span className="truncate">{n}</span>
+    <section id="scuole" className="scroll-mt-16 border-y border-slate-200 bg-slate-50 py-24">
+      <Container className="grid items-center gap-14 lg:grid-cols-2">
+        <div>
+          <SectionHeading eyebrow="Per le scuole" title="Adottabile da un intero istituto" text="Un amministratore abilita i docenti dell’istituto; ogni docente gestisce in autonomia le proprie classi. Nessun server da installare, nessuna configurazione dei PC." />
+          <div className="mt-10 grid gap-6 sm:grid-cols-2">
+            {items.map(([Icon, title, text]) => (
+              <div key={title}>
+                <Icon className="size-5 text-indigo-600" />
+                <h3 className="mt-3 text-sm font-semibold text-slate-900">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">{text}</p>
               </div>
             ))}
           </div>
         </div>
-        <div className="border-t border-slate-800 bg-[#0b0d12] px-4 py-3 font-mono text-[12px]">
-          <span className="text-slate-500">$ python media.py</span>
-          <div className="text-emerald-400">Media: 7.62</div>
-        </div>
-      </div>
-      <div className="absolute -bottom-5 -left-4 flex items-center gap-2 rounded-xl border border-ide-border bg-ide-raised px-3 py-2 text-xs font-medium shadow-xl sm:-left-8">
-        <Eye className="size-4 text-ide-accent" /> Solo visione
-        <span className="mx-1 h-4 w-px bg-ide-border" />
-        <Pencil className="size-4 text-ide-dim" /> <span className="text-ide-dim">Interazione</span>
-      </div>
-    </div>
+        <Screenshot label="Area personale del docente" src="./screens/dashboard-docente.jpg" alt="Area personale del docente con l’elenco delle classi e una lezione in corso" />
+      </Container>
+    </section>
   );
 }
+
+function Security() {
+  const items: [typeof Lock, string, string][] = [
+    [Lock, 'Accesso protetto', 'Autenticazione tramite Google o email con verifica dell’indirizzo e recupero password.'],
+    [ShieldCheck, 'Dati separati per classe', 'Regole di sicurezza applicate sul server: le informazioni di una classe sono visibili solo al docente e ai suoi studenti.'],
+    [Server, 'Server in Europa', 'Classi, iscrizioni e materiali sono conservati su infrastruttura Google Cloud in Italia; le lezioni live transitano da server europei.'],
+    [Globe, 'Dati essenziali', 'Vengono registrati solo nome, email, scuola e ruolo. I progetti personali restano nel browser dello studente.'],
+  ];
+  return (
+    <section id="sicurezza" className="scroll-mt-16 py-24">
+      <Container>
+        <SectionHeading center eyebrow="Sicurezza e privacy" title="Progettato per l’uso con studenti" text="La protezione dei dati è parte dell’architettura, non un’aggiunta successiva." />
+        <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {items.map(([Icon, title, text]) => (
+            <div key={title} className="rounded-2xl border border-slate-200 p-6">
+              <Icon className="size-6 text-indigo-600" />
+              <h3 className="mt-4 font-semibold text-slate-900">{title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function Faq() {
+  const qa: [string, string][] = [
+    ['Quanto costa?', 'La registrazione è gratuita per docenti e studenti. L’editor si può usare anche senza account.'],
+    ['Serve installare qualcosa sui computer del laboratorio?', 'No. Basta un browser aggiornato (Chrome, Edge, Firefox o Safari). Python, JavaScript e SQL vengono eseguiti direttamente nel browser.'],
+    ['Come entrano gli studenti in una classe?', 'In tre modi: inserendo il codice della classe nella propria area personale, inquadrando il QR proiettato dal docente oppure accettando automaticamente l’invito ricevuto sull’email indicata dal docente.'],
+    ['Gli studenti possono modificare il codice del docente?', 'Solo se il docente attiva la modalità “interazione”. In “solo visione” gli studenti possono leggere, eseguire e copiare il codice, ma non modificarlo: il blocco è applicato anche dal server.'],
+    ['Cosa succede al codice alla fine della lezione?', 'Ogni studente conserva il codice della lezione nel proprio browser e può salvarne una copia tra i suoi progetti. Il docente può inoltre pubblicarlo tra i materiali della classe.'],
+    ['Chi approva i docenti?', 'Un amministratore (master) della piattaforma, che può approvare le richieste o abilitare in anticipo le email istituzionali dei docenti della scuola.'],
+    ['Si può usare senza connessione a internet?', 'Sì, con la modalità aula: il PC del docente fa da server sulla rete locale e gli studenti si collegano con un codice, senza account.'],
+  ];
+  return (
+    <section id="domande" className="scroll-mt-16 border-t border-slate-200 bg-slate-50 py-24">
+      <Container className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+        <SectionHeading eyebrow="Domande frequenti" title="Risposte alle domande più comuni" text="Non trovi quello che cerchi? Prova l’editor senza registrarti oppure crea un account in pochi secondi." />
+        <div className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+          {qa.map(([q, a]) => (
+            <details key={q} className="group px-6 py-5 [&_summary::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900">
+                {q}
+                <ChevronDown className="size-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
+              </summary>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">{a}</p>
+            </details>
+          ))}
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function FinalCta() {
+  return (
+    <section className="bg-slate-900">
+      <Container className="flex flex-col items-start justify-between gap-8 py-16 lg:flex-row lg:items-center">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight text-white">Porta la tua classe su Codium</h2>
+          <p className="mt-2 max-w-xl text-slate-300">Registrati come docente: dopo la verifica potrai creare le tue classi e tenere la prima lezione in pochi minuti.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/accedi?registrati" className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100">Crea un account <ArrowRight className="size-4" /></Link>
+          <Link to="/accedi" className="rounded-lg border border-slate-600 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800">Accedi</Link>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function Footer() {
+  const col = (title: string, links: [string, () => void][]) => (
+    <div>
+      <div className="text-sm font-semibold text-white">{title}</div>
+      <ul className="mt-4 space-y-2.5">
+        {links.map(([label, fn]) => (
+          <li key={label}><button onClick={fn} className="text-sm text-slate-400 hover:text-white">{label}</button></li>
+        ))}
+      </ul>
+    </div>
+  );
+  const go = (hash: string) => () => { location.hash = hash; };
+  return (
+    <footer className="border-t border-slate-800 bg-slate-900">
+      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div>
+          <Logo light />
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-400">Ambiente di programmazione online per la didattica dell’informatica nelle scuole.</p>
+        </div>
+        {col('Prodotto', [['Funzionalità', () => scrollTo('funzionalita')], ['Come funziona', () => scrollTo('come-funziona')], ['Editor senza account', go('/progetti')]])}
+        {col('Scuole', [['Per gli istituti', () => scrollTo('scuole')], ['Sicurezza e privacy', () => scrollTo('sicurezza')], ['Domande frequenti', () => scrollTo('domande')]])}
+        {col('Account', [['Accedi', go('/accedi')], ['Registrati', go('/accedi?registrati')]])}
+      </Container>
+      <Container className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 py-6 text-xs text-slate-500">
+        <span>© {new Date().getFullYear()} Codium. Tutti i diritti riservati.</span>
+        <span className="flex items-center gap-1.5"><ShieldCheck className="size-3.5" /> Nessuna pubblicità · Nessun tracciamento</span>
+      </Container>
+    </footer>
+  );
+}
+
