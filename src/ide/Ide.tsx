@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import {
   Files, Search, Play, Radio, Settings, Home, Square, Share2, PanelLeft, PanelBottom, Columns2, Command as CmdIcon, Download, Link2, ChevronDown, Eye,
+  Code2, TerminalSquare, MoreHorizontal,
 } from 'lucide-react';
 import { monaco } from '../lib/monaco';
 import { LogoMark } from '../components/LogoMark';
@@ -28,7 +29,11 @@ import BottomPanel from './BottomPanel';
 import Preview from './Preview';
 import Palette, { type PaletteMode } from './Palette';
 import StatusBar from './StatusBar';
+import { isMobileNow, useMobile } from '../lib/useMobile';
 import { useSyncExternalStore } from 'react';
+
+/** Su smartphone l'IDE mostra una vista alla volta, scelta dalla barra in basso. */
+type MobilePane = 'code' | 'output' | 'preview' | SideView;
 
 const CMD_LABEL: Record<string, string> = { python: 'python', javascript: 'node', typescript: 'tsx', sql: 'sqlite3' };
 
@@ -55,6 +60,8 @@ export default function Ide({ ws }: { ws: Workspace }) {
   const [cursor, setCursor] = useState({ line: 1, column: 1, selected: 0 });
   const [menu, setMenu] = useState<MenuState | null>(null);
   const handle = useRef<RunHandle | null>(null);
+  const mobile = useMobile();
+  const [mpane, setMpane] = useState<MobilePane>('code');
 
   useEffect(() => {
     document.title = `${st.name} — Codium`;
@@ -65,12 +72,26 @@ export default function Ide({ ws }: { ws: Workspace }) {
   const setSideView = useCallback((v: SideView) => {
     setSideViewRaw(v);
     setSideOpen(true);
+    setMpane(v);
   }, []);
   const showPanel = useCallback((tab?: PanelTab) => {
     setPanelOpen(true);
     if (tab) setPanelTab(tab);
+    setMpane('output');
   }, []);
-  const togglePreview = useCallback((open?: boolean) => setPreviewOpen((o) => open ?? !o), []);
+  const togglePreview = useCallback((open?: boolean) => {
+    if (isMobileNow()) {
+      setPreviewOpen(true);
+      setMpane((p) => (open ?? p !== 'preview' ? 'preview' : 'code'));
+      return;
+    }
+    setPreviewOpen((o) => open ?? !o);
+  }, []);
+
+  // su smartphone, aprendo un file dalla lista si torna al codice
+  useEffect(() => {
+    if (isMobileNow() && st.active) setMpane((p) => (p === 'explorer' || p === 'search' ? 'code' : p));
+  }, [st.active]);
 
   // ---------- esecuzione ----------
   const stop = useCallback(() => {
@@ -88,6 +109,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
     if (kind === 'web' || kind === 'markdown') {
       if (kind === 'web' && st.active !== target) ws.open(target);
       setPreviewOpen(true);
+      if (isMobileNow()) setMpane('preview');
       return;
     }
     if (kind === 'none') {
@@ -321,18 +343,18 @@ export default function Ide({ ws }: { ws: Workspace }) {
     <IdeCtx.Provider value={api}>
       <div className="flex h-full flex-col overflow-hidden bg-ide-bg text-ide-fg">
         {!zen && (
-          <header className="flex h-10 shrink-0 items-center gap-2 border-b border-ide-border bg-ide-bar px-2">
+          <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-ide-border bg-ide-bar px-2 md:h-10 md:gap-2">
             <Link to="/progetti" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Tutti i progetti">
               <LogoMark size={24} />
             </Link>
             <button onClick={() => void renameProject()} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Rinomina progetto">
               <span className="size-2.5 shrink-0 rounded-sm" style={{ background: lang.color }} />
               <span className="truncate text-sm font-medium">{st.name}</span>
-              {st.disk !== 'none' && <span className="rounded bg-ide-active px-1.5 text-[10px] text-ide-muted">cartella locale</span>}
-              {ws.isGuest && <span className="rounded bg-ide-ok/20 px-1.5 text-[10px] text-ide-ok">{st.ended ? 'lezione terminata' : st.mode === 'view' ? 'lezione · solo visione' : 'lezione'}</span>}
-              {ws.isHost && st.live && <span className="rounded bg-ide-ok/20 px-1.5 font-mono text-[10px] text-ide-ok">{st.lesson ? `live · ${st.lesson.className}` : `lezione ${st.room}`}</span>}
+              {st.disk !== 'none' && <span className="hidden rounded md:inline bg-ide-active px-1.5 text-[10px] text-ide-muted">cartella locale</span>}
+              {ws.isGuest && <span className="shrink-0 truncate rounded bg-ide-ok/20 px-1.5 text-[10px] text-ide-ok">{st.ended ? 'lezione terminata' : st.mode === 'view' ? 'lezione · solo visione' : 'lezione'}</span>}
+              {ws.isHost && st.live && <span className="shrink-0 truncate rounded bg-ide-ok/20 px-1.5 font-mono text-[10px] text-ide-ok">{st.lesson ? `live · ${st.lesson.className}` : `lezione ${st.room}`}</span>}
             </button>
-            <div className="flex flex-1 justify-center px-2">
+            <div className="hidden flex-1 justify-center px-2 md:flex">
               <button
                 onClick={() => setPalette('files')}
                 className="flex h-7 w-full max-w-md items-center gap-2 rounded-md border border-ide-border bg-ide-input px-2.5 text-xs text-ide-dim hover:border-ide-dim"
@@ -342,25 +364,26 @@ export default function Ide({ ws }: { ws: Workspace }) {
                 <span className="ml-auto hidden sm:inline"><Kbd>Ctrl+P</Kbd></span>
               </button>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
+              <IconButton title="Cerca file e comandi" className="md:hidden" onClick={() => setPalette('files')}><Search className="size-4" /></IconButton>
               {others.length > 0 && (
-                <button className="mr-1 flex -space-x-1.5" onClick={() => setSideView('live')} title="Partecipanti">
+                <button className="mr-1 hidden -space-x-1.5 sm:flex" onClick={() => setSideView('live')} title="Partecipanti">
                   {others.slice(0, 4).map((p) => <Avatar key={p.clientId} name={p.name} color={p.color} size={22} />)}
                 </button>
               )}
               <div className="flex items-center overflow-hidden rounded-md">
                 {running ? (
-                  <button onClick={stop} className="flex h-7 items-center gap-1.5 bg-ide-err/90 px-3 text-xs font-medium text-white hover:bg-ide-err" title="Interrompi (Shift+F5)">
+                  <button onClick={stop} className="flex h-8 items-center md:h-7 gap-1.5 bg-ide-err/90 px-3 text-xs font-medium text-white hover:bg-ide-err" title="Interrompi (Shift+F5)">
                     <Square className="size-3 fill-current" /> Stop
                   </button>
                 ) : (
-                  <button onClick={() => run()} disabled={!runTarget} className="flex h-7 items-center gap-1.5 bg-ide-ok/90 px-3 text-xs font-semibold text-black hover:bg-ide-ok disabled:opacity-40" title="Esegui (Ctrl+Invio)">
+                  <button onClick={() => run()} disabled={!runTarget} className="flex h-8 items-center md:h-7 gap-1.5 bg-ide-ok/90 px-3 text-xs font-semibold text-black hover:bg-ide-ok disabled:opacity-40" title="Esegui (Ctrl+Invio)">
                     <Play className="size-3.5 fill-current" /> Esegui
                     {runTarget && <span className="hidden max-w-32 truncate font-normal opacity-75 md:inline">{runTarget.split('/').pop()}</span>}
                   </button>
                 )}
                 <button
-                  className="flex h-7 items-center border-l border-black/20 bg-ide-ok/80 px-1 text-black hover:bg-ide-ok"
+                  className="hidden h-7 items-center border-l border-black/20 md:flex bg-ide-ok/80 px-1 text-black hover:bg-ide-ok"
                   title="Scegli cosa eseguire"
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
@@ -375,7 +398,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
                   <ChevronDown className="size-3.5" />
                 </button>
               </div>
-              {canPreview && <IconButton title="Anteprima (Ctrl+Shift+V)" active={showPreview} onClick={() => togglePreview()}><Eye className="size-4" /></IconButton>}
+              {canPreview && !mobile && <IconButton title="Anteprima (Ctrl+Shift+V)" active={showPreview} onClick={() => togglePreview()}><Eye className="size-4" /></IconButton>}
               <IconButton title="Condividi" onClick={(e) => {
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                 setMenu({ x: r.right - 240, y: r.bottom + 4, items: [
@@ -385,14 +408,41 @@ export default function Ide({ ws }: { ws: Workspace }) {
                   { label: st.live ? 'Lezione live in corso' : 'Lezione live…', icon: <Radio className="size-3.5" />, onClick: () => setSideView('live') },
                 ] });
               }}><Share2 className="size-4" /></IconButton>
-              <span className="mx-1 h-5 w-px bg-ide-border" />
-              <IconButton title="Barra laterale (Ctrl+B)" active={sideOpen} onClick={() => setSideOpen((o) => !o)}><PanelLeft className="size-4" /></IconButton>
-              <IconButton title="Pannello (Ctrl+J)" active={panelOpen} onClick={() => setPanelOpen((o) => !o)}><PanelBottom className="size-4" /></IconButton>
-              <IconButton title="Tavolozza comandi (Ctrl+Shift+P)" onClick={() => setPalette('commands')}><CmdIcon className="size-4" /></IconButton>
+              {!mobile && (
+                <>
+                  <span className="mx-1 h-5 w-px bg-ide-border" />
+                  <IconButton title="Barra laterale (Ctrl+B)" active={sideOpen} onClick={() => setSideOpen((o) => !o)}><PanelLeft className="size-4" /></IconButton>
+                  <IconButton title="Pannello (Ctrl+J)" active={panelOpen} onClick={() => setPanelOpen((o) => !o)}><PanelBottom className="size-4" /></IconButton>
+                  <IconButton title="Tavolozza comandi (Ctrl+Shift+P)" onClick={() => setPalette('commands')}><CmdIcon className="size-4" /></IconButton>
+                </>
+              )}
             </div>
           </header>
         )}
 
+        {mobile ? (
+          <MobileBody
+            pane={mpane}
+            setPane={setMpane}
+            canPreview={Boolean(canPreview)}
+            panelTab={panelTab}
+            setPanelTab={setPanelTab}
+            running={running}
+            liveBadge={st.live ? st.peers.length : undefined}
+            dirty={st.dirty.size}
+            openMore={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ x: r.right - 230, y: r.top - 8 - 6 * 34, items: [
+                { label: 'Cerca nei file', icon: <Search className="size-3.5" />, onClick: () => setSideView('search') },
+                { label: 'Configurazione di esecuzione', icon: <Play className="size-3.5" />, onClick: () => setSideView('run') },
+                { label: 'Impostazioni', icon: <Settings className="size-3.5" />, onClick: () => setSideView('settings') },
+                { label: 'Tutti i comandi', icon: <CmdIcon className="size-3.5" />, onClick: () => setPalette('commands') },
+                { separator: true },
+                { label: 'Tutti i progetti', icon: <Home className="size-3.5" />, onClick: () => navigate('/progetti') },
+              ] });
+            }}
+          />
+        ) : (
         <div className="flex min-h-0 flex-1">
           {!zen && (
             <nav className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-ide-border bg-ide-bar py-2" aria-label="Viste">
@@ -468,8 +518,9 @@ export default function Ide({ ws }: { ws: Workspace }) {
             </Panel>
           </PanelGroup>
         </div>
+        )}
 
-        {!zen && <StatusBar onLive={() => setSideView('live')} />}
+        {!zen && !mobile && <StatusBar onLive={() => setSideView('live')} />}
         {zen && (
           <button onClick={() => setZen(false)} className="fixed right-3 bottom-3 z-40 flex items-center gap-1.5 rounded-full border border-ide-border bg-ide-raised px-3 py-1 text-xs text-ide-muted shadow-lg hover:text-ide-fg">
             <Columns2 className="size-3.5" /> Esci da Zen <Kbd>Esc</Kbd>
@@ -490,5 +541,72 @@ export default function Ide({ ws }: { ws: Workspace }) {
       </Modal>
       <span hidden>{settings.theme}</span>
     </IdeCtx.Provider>
+  );
+}
+
+function MobileBody({ pane, setPane, canPreview, panelTab, setPanelTab, running, liveBadge, dirty, openMore }: {
+  pane: MobilePane;
+  setPane: (p: MobilePane) => void;
+  canPreview: boolean;
+  panelTab: PanelTab;
+  setPanelTab: (t: PanelTab) => void;
+  running: boolean;
+  liveBadge?: number;
+  dirty: number;
+  openMore: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const layer = (on: boolean) => `absolute inset-0 ${on ? '' : 'invisible pointer-events-none'}`;
+  const side = pane === 'explorer' || pane === 'search' || pane === 'run' || pane === 'live' || pane === 'settings';
+  const tabs: { id: MobilePane; label: string; icon: typeof Files; badge?: number | boolean }[] = [
+    { id: 'explorer', label: 'File', icon: Files, badge: dirty || undefined },
+    { id: 'code', label: 'Codice', icon: Code2 },
+    { id: 'output', label: 'Output', icon: TerminalSquare, badge: running },
+    ...(canPreview ? [{ id: 'preview' as MobilePane, label: 'Anteprima', icon: Eye }] : []),
+    { id: 'live', label: 'Live', icon: Radio, badge: liveBadge },
+  ];
+  return (
+    <>
+      <div className="relative min-h-0 flex-1">
+        <div className={layer(pane === 'code')}><EditorArea /></div>
+        <div className={layer(pane === 'output')}>
+          <BottomPanel tab={panelTab} setTab={setPanelTab} onClose={() => setPane('code')} />
+        </div>
+        {pane === 'preview' && canPreview && <div className="absolute inset-0"><Preview onClose={() => setPane('code')} /></div>}
+        {side && (
+          <div className="absolute inset-0 overflow-auto bg-ide-side">
+            {pane === 'explorer' && <Explorer />}
+            {pane === 'search' && <SearchView />}
+            {pane === 'run' && <RunView />}
+            {pane === 'live' && <LiveView />}
+            {pane === 'settings' && <SettingsView />}
+          </div>
+        )}
+      </div>
+      <nav className="flex shrink-0 items-stretch border-t border-ide-border bg-ide-bar pb-[env(safe-area-inset-bottom)]" aria-label="Viste">
+        {tabs.map((t) => {
+          const on = pane === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setPane(t.id)}
+              aria-pressed={on}
+              className={`relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${on ? 'text-ide-accent' : 'text-ide-dim'}`}
+            >
+              <t.icon className="size-5" strokeWidth={on ? 2 : 1.6} />
+              {t.label}
+              {t.badge ? (
+                typeof t.badge === 'number'
+                  ? <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-ide-accent px-1 text-center text-[9px] font-bold leading-4 text-ide-accent-fg">{t.badge}</span>
+                  : <span className="absolute top-2 left-1/2 ml-2.5 size-2 animate-pulse rounded-full bg-ide-ok" />
+              ) : null}
+            </button>
+          );
+        })}
+        <button onClick={openMore} className={`flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${pane === 'search' || pane === 'run' || pane === 'settings' ? 'text-ide-accent' : 'text-ide-dim'}`}>
+          <MoreHorizontal className="size-5" strokeWidth={1.6} />
+          Altro
+        </button>
+      </nav>
+    </>
   );
 }

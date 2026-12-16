@@ -9,9 +9,9 @@ import { InstallButton } from './InstallButton';
 
 export function Logo({ small }: { small?: boolean }) {
   return (
-    <Link to="/" className="flex items-center gap-2" aria-label="Codium, pagina iniziale">
+    <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Codium, pagina iniziale">
       <LogoMark size={small ? 28 : 32} />
-      <span className={`font-bold tracking-tight ${small ? 'text-base' : 'text-lg'}`}>Codium</span>
+      <span className={`font-bold tracking-tight max-[420px]:hidden ${small ? 'text-base' : 'text-lg'}`}>Codium</span>
     </Link>
   );
 }
@@ -50,12 +50,12 @@ export default function TopBar() {
     <header className="sticky top-0 z-30 border-b border-ide-border bg-ide-bg/85 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:px-6">
         <Logo />
-        <nav className="ml-4 flex items-center gap-1">
+        <nav className="ml-2 flex items-center gap-1 sm:ml-4">
           {profile && nav('/dashboard', 'Area personale', LayoutDashboard)}
           {nav('/progetti', 'Editor', FolderCode)}
           {isMaster && nav('/admin', 'Amministrazione', ShieldCheck)}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <InstallButton
             label="Installa"
             className="flex h-8 items-center gap-1.5 rounded-md border border-ide-border px-2.5 text-sm font-medium text-ide-muted hover:bg-ide-hover hover:text-ide-fg [&>span]:hidden md:[&>span]:inline"
@@ -70,8 +70,8 @@ export default function TopBar() {
           </button>
           {!loading && !user && (
             <>
-              <Link to="/accedi" className="rounded-md px-3 py-1.5 text-sm font-medium text-ide-muted hover:text-ide-fg">Accedi</Link>
-              <Link to="/accedi?registrati" className="rounded-md bg-ide-accent px-3 py-1.5 text-sm font-semibold text-ide-accent-fg hover:brightness-110">Registrati</Link>
+              <Link to="/accedi" className="rounded-md px-2 py-1.5 text-sm font-medium text-ide-muted hover:text-ide-fg sm:px-3">Accedi</Link>
+              <Link to="/accedi?registrati" className="hidden rounded-md bg-ide-accent sm:inline-block px-3 py-1.5 text-sm font-semibold text-ide-accent-fg hover:brightness-110">Registrati</Link>
             </>
           )}
           {user && (

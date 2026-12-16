@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMobile } from '../lib/useMobile';
 import { ChevronRight, Columns2, Eye, MoreHorizontal, Play, Square, X, Circle, Sparkles, FilePlus2, Search, Command as CmdIcon, FolderOpen } from 'lucide-react';
 import { monaco } from '../lib/monaco';
 import { useSettings, THEMES } from '../lib/settings';
@@ -16,6 +17,7 @@ export default function EditorArea() {
   const active = useWs((s) => s.active);
   const settings = useSettings();
   const canEdit = useWs((s) => s.canEdit);
+  const mobile = useMobile();
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 
@@ -87,6 +89,13 @@ export default function EditorArea() {
     });
     monaco.editor.getModels().forEach((m) => m.updateOptions({ tabSize: settings.tabSize }));
   }, [settings]);
+
+  // su smartphone: più spazio per il codice
+  useEffect(() => {
+    editorRef.current?.updateOptions(mobile
+      ? { minimap: { enabled: false }, lineNumbersMinChars: 2, folding: false, glyphMargin: false, lineDecorationsWidth: 6, stickyScroll: { enabled: false }, wordWrap: 'on' }
+      : { minimap: { enabled: settings.minimap, renderCharacters: false }, lineNumbersMinChars: 5, folding: true, glyphMargin: true, lineDecorationsWidth: 10, stickyScroll: { enabled: settings.stickyScroll }, wordWrap: settings.wordWrap ? 'on' : 'off' });
+  }, [mobile, settings]);
 
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: !canEdit, readOnlyMessage: { value: 'Modalità solo visione: il docente sta scrivendo il codice' } });
