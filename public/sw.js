@@ -1,7 +1,7 @@
 // Service worker di Codium: rende l'app installabile e utilizzabile anche senza rete.
 // Pagine e configurazione: prima la rete (così ogni aggiornamento arriva subito), poi la copia salvata.
 // File con nome versionato (assets/): dalla copia salvata. Runtime dei linguaggi e immagini: copia salvata, aggiornata in background.
-const VERSION = 'codium-v1';
+const VERSION = 'codium-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
