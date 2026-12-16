@@ -3,8 +3,22 @@ import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Spinner } from './components/ui';
 
-const Home = lazy(() => import('./pages/Home'));
-const ideModule = () => import('./pages/IdePage');
+// dopo un aggiornamento del sito i vecchi file non esistono più: si ricarica una volta la pagina
+function retry<T>(load: () => Promise<T>): () => Promise<T> {
+  return () => load().catch((e) => {
+    if (!sessionStorage.getItem('codium:chunk-reload')) {
+      sessionStorage.setItem('codium:chunk-reload', '1');
+      location.reload();
+      return new Promise<T>(() => {});
+    }
+    throw e;
+  }).then((m) => {
+    sessionStorage.removeItem('codium:chunk-reload');
+    return m;
+  });
+}
+const Home = lazy(retry(() => import('./pages/Home')));
+const ideModule = retry(() => import('./pages/IdePage'));
 const IdePage = lazy(ideModule);
 const JoinClass = lazy(() => ideModule().then((m) => ({ default: m.JoinClass })));
 const LessonJoin = lazy(() => ideModule().then((m) => ({ default: m.LessonJoin })));

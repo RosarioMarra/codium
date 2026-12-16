@@ -2,12 +2,32 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Codium — IDE online</title>
   </head>
   <body class="bg-zinc-950 text-zinc-100">
     <div id="root"></div>
+    <script>
+      // Se l'app non parte (file in cache non aggiornati, browser non compatibile) mostra un avviso invece della pagina bianca.
+      (function () {
+        var errs = [];
+        window.addEventListener('error', function (e) { errs.push(e.message || (e.target && (e.target.src || e.target.href)) || 'errore'); }, true);
+        window.addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); });
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount) return;
+          var key = 'codium:boot-reload';
+          if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); return; }
+          root.innerHTML = '<div style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:24px;border:1px solid #333;border-radius:12px;background:#16171d;color:#e4e5ec">' +
+            '<h1 style="font-size:20px;margin:0 0 8px">Codium non si è caricato</h1>' +
+            '<p style="color:#9a9cab;line-height:1.5">Prova a ricaricare la pagina svuotando la cache (Ctrl+Maiusc+R, su Mac Cmd+Maiusc+R) oppure ad aggiornare il browser.</p>' +
+            '<pre id="boot-err" style="white-space:pre-wrap;font-size:12px;color:#f87171;background:#0f1015;padding:8px;border-radius:6px"></pre>' +
+            '<button onclick="location.reload()" style="margin-top:8px;padding:8px 14px;border:0;border-radius:6px;background:#7c7ff5;color:#fff;font-weight:600;cursor:pointer">Ricarica</button></div>';
+          document.getElementById('boot-err').textContent = (errs.join('\n') || 'Nessun dettaglio disponibile') + '\n' + navigator.userAgent;
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

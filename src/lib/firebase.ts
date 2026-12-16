@@ -11,9 +11,17 @@ export const auth = getAuth(app);
 auth.languageCode = 'it';
 // solo per i test automatici: emulatori locali di Firebase
 const emulators = import.meta.env.VITE_FIREBASE_EMULATORS === '1';
-export const db = initializeFirestore(app, {
-  localCache: emulators ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-});
+function makeDb() {
+  if (!emulators) {
+    try {
+      return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    } catch {
+      // IndexedDB non disponibile (navigazione privata, browser datati): cache in memoria
+    }
+  }
+  return initializeFirestore(app, { localCache: memoryLocalCache() });
+}
+export const db = makeDb();
 export const rtdb = getDatabase(app);
 if (emulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

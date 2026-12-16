@@ -7,6 +7,7 @@ import { DialogProvider } from './components/dialogs';
 import { applyTheme } from './lib/settings';
 import { loadAulaConfig } from './lib/aula';
 import { AuthProvider } from './lib/auth';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 applyTheme();
 
@@ -15,15 +16,19 @@ window.addEventListener('unhandledrejection', (e) => {
   if ((e.reason as Error | undefined)?.name === 'Canceled' || (e.reason as Error | undefined)?.message === 'Canceled') e.preventDefault();
 });
 
+sessionStorage.removeItem('codium:boot-reload');
+
 void loadAulaConfig().then(() =>
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
-      <AuthProvider>
-        <DialogProvider>
-          <App />
-        </DialogProvider>
-      </AuthProvider>
+      <ErrorBoundary>
+        <AuthProvider>
+          <DialogProvider>
+            <App />
+          </DialogProvider>
+        </AuthProvider>
+      </ErrorBoundary>
     </HashRouter>
   </StrictMode>,
   ),
