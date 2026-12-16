@@ -9,6 +9,7 @@ import { LANGUAGES } from '../lib/languages';
 import { Spinner } from '../components/ui';
 import { getAula } from '../lib/aula';
 import { LogoMark } from '../components/LogoMark';
+import { InstallButton } from '../components/InstallButton';
 
 const NAV = [
   ['funzionalita', 'Funzionalità'],
@@ -112,6 +113,7 @@ function Header() {
           ))}
         </nav>
         <div className="ml-auto hidden items-center gap-3 sm:flex">
+          <InstallButton className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900" />
           <Link to="/progetti" className="text-sm font-medium text-slate-600 hover:text-slate-900">Editor</Link>
           <span className="h-5 w-px bg-slate-200" />
           <Link to="/accedi" className="text-sm font-medium text-slate-700 hover:text-slate-900">Accedi</Link>
@@ -127,6 +129,7 @@ function Header() {
             {NAV.map(([id, label]) => (
               <button key={id} onClick={() => { setOpen(false); scrollTo(id); }} className="rounded-md px-2 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50">{label}</button>
             ))}
+            <InstallButton className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-medium text-indigo-700 hover:bg-slate-50" label="Installa Codium sul dispositivo" />
             <div className="mt-2 flex gap-2">
               <Link to="/accedi" className="flex-1 rounded-lg border border-slate-300 py-2 text-center text-sm font-semibold">Accedi</Link>
               <Link to="/accedi?registrati" className="flex-1 rounded-lg bg-slate-900 py-2 text-center text-sm font-semibold text-white">Registrati</Link>
@@ -160,7 +163,7 @@ function Hero() {
               Scopri come funziona
             </button>
           </div>
-          <p className="mt-5 text-sm text-slate-500">Accesso con Google o con email · Nessuna installazione · Funziona su qualsiasi PC o Chromebook</p>
+          <p className="mt-5 text-sm text-slate-500">Accesso con Google o con email · Nessuna installazione obbligatoria · Si può installare come app su PC, Chromebook, tablet e smartphone</p>
         </div>
         <div className="relative mx-auto mt-16 max-w-5xl">
           <Screenshot label="Lezione · 3ª B Informatica" src="./screens/lezione-docente.jpg" alt="Lezione in corso: il docente scrive un programma Python, cinque studenti collegati, chat e terminale" />

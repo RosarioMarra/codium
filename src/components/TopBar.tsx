@@ -5,6 +5,7 @@ import { logout, useAuth } from '../lib/auth';
 import { setSettings, useSettings } from '../lib/settings';
 import { Avatar } from './ui';
 import { LogoMark } from './LogoMark';
+import { InstallButton } from './InstallButton';
 
 export function Logo({ small }: { small?: boolean }) {
   return (
@@ -55,6 +56,10 @@ export default function TopBar() {
           {isMaster && nav('/admin', 'Amministrazione', ShieldCheck)}
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <InstallButton
+            label="Installa"
+            className="flex h-8 items-center gap-1.5 rounded-md border border-ide-border px-2.5 text-sm font-medium text-ide-muted hover:bg-ide-hover hover:text-ide-fg [&>span]:hidden md:[&>span]:inline"
+          />
           <button
             className="flex size-8 items-center justify-center rounded-md text-ide-muted hover:bg-ide-hover"
             title="Cambia tema"

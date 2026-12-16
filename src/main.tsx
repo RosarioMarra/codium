@@ -8,8 +8,10 @@ import { applyTheme } from './lib/settings';
 import { loadAulaConfig } from './lib/aula';
 import { AuthProvider } from './lib/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { initPwa } from './lib/pwa';
 
 applyTheme();
+initPwa();
 
 // Monaco annulla richieste interne quando si cambia file: non sono errori reali
 window.addEventListener('unhandledrejection', (e) => {
