@@ -6,7 +6,7 @@ import {
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc, type Timestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { setSettings } from './settings';
-import { acceptInvites } from './school';
+import { acceptInvites, acceptTeacherInvites } from './school';
 
 export type Role = 'student' | 'teacher' | 'master';
 
@@ -102,6 +102,10 @@ async function afterLogin(u: User, p: Profile) {
   } catch { /* ignora */ }
   try {
     await acceptInvites(u, p);
+  } catch { /* ignora */ }
+  try {
+    const fresh = await getDoc(doc(db, 'users', u.uid));
+    await acceptTeacherInvites(u, (fresh.data() as Profile | undefined) ?? p);
   } catch { /* ignora */ }
 }
 

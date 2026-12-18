@@ -5,7 +5,7 @@ import TopBar, { RoleBadge } from '../components/TopBar';
 import { Button, Field, Input, Modal, Spinner, Textarea, timeAgo } from '../components/ui';
 import { authError, resendVerification, updateMyProfile, useAuth } from '../lib/auth';
 import {
-  activeSessionsQuery, createClass, joinWithCode, myClassesQuery, teacherClassesQuery, useQuery,
+  acceptTeacherInvites, activeSessionsQuery, createClass, joinWithCode, myClassesQuery, useQuery, useTeacherClasses,
   type ClassRoom, type LessonSession, type MyClassRef,
 } from '../lib/school';
 import { useProjects } from '../lib/projects';
@@ -17,7 +17,7 @@ export function Page({ children, wide }: { children: ReactNode; wide?: boolean }
   return (
     <div className="h-full overflow-auto bg-ide-bg">
       <TopBar />
-      <main className={`mx-auto px-4 py-8 sm:px-6 ${wide ? 'max-w-7xl' : 'max-w-6xl'}`}>{children}</main>
+      <main className={`mx-auto px-4 py-6 sm:px-6 sm:py-8 ${wide ? 'max-w-7xl' : 'max-w-6xl'}`}>{children}</main>
     </div>
   );
 }
@@ -43,13 +43,13 @@ export default function Dashboard() {
   return (
     <Page>
       <div className="flex flex-wrap items-end gap-4">
-        <div>
-          <div className="flex items-center gap-2"><RoleBadge role={profile.role} />{profile.school && <span className="text-sm text-ide-dim">{profile.school}</span>}</div>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight">Ciao, {first}!</h1>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2"><RoleBadge role={profile.role} />{profile.school && <span className="text-sm text-ide-dim">{profile.school}</span>}</div>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Ciao, {first}!</h1>
           <p className="mt-1 text-ide-muted">{isTeacher ? 'Gestisci le tue classi e avvia una lezione.' : 'Qui trovi le tue classi e le lezioni in corso.'}</p>
         </div>
-        <div className="ml-auto flex gap-2">
-          {isMaster && <Link to="/admin"><Button variant="secondary"><ShieldCheck className="size-4" /> Amministrazione</Button></Link>}
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+          {isMaster && <Link to="/admin" className="[&>button]:w-full"><Button variant="secondary"><ShieldCheck className="size-4" /> Amministrazione</Button></Link>}
           {isTeacher && <Button onClick={() => setNewClass(true)}><Plus className="size-4" /> Nuova classe</Button>}
         </div>
       </div>
@@ -78,7 +78,7 @@ export default function Dashboard() {
 
       <section className="mt-12 grid gap-4 md:grid-cols-2">
         <Link to="/progetti" className="group flex items-center gap-4 rounded-2xl border border-ide-border bg-ide-side p-5 transition hover:border-ide-accent/60">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-ide-accent/15 text-ide-accent"><FolderCode className="size-6" /></span>
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-ide-accent/15 text-ide-accent"><FolderCode className="size-6" /></span>
           <div className="min-w-0 flex-1">
             <div className="font-semibold">I miei progetti</div>
             <p className="text-sm text-ide-muted">Apri l’editor, crea un progetto o continua un esercizio.</p>
@@ -111,8 +111,16 @@ function SectionHead({ icon, title, right }: { icon: ReactNode; title: string; r
 }
 
 function TeacherClasses({ onNew }: { onNew: () => void }) {
-  const { profile } = useAuth();
-  const q = useQuery<ClassRoom>(teacherClassesQuery(profile!.uid), [profile!.uid]);
+  const { profile, user } = useAuth();
+  const q = useTeacherClasses(profile!.uid);
+  // classi in cui un collega ci ha aggiunto come co-docenti
+  useEffect(() => {
+    if (!user || !profile) return;
+    void acceptTeacherInvites(user, profile).then((names) => {
+      if (names.length) toast(`Sei stato aggiunto come docente a: ${names.join(', ')}`, 'ok', 7000);
+    }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, profile?.role]);
   const [showArchived, setShowArchived] = useState(false);
   const classes = q.data.filter((c) => showArchived || !c.archived).sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name));
   const archived = q.data.filter((c) => c.archived).length;
@@ -129,7 +137,7 @@ function TeacherClasses({ onNew }: { onNew: () => void }) {
         </button>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {classes.map((c) => <ClassCard key={c.id} c={c} teacher />)}
+          {classes.map((c) => <ClassCard key={c.id} c={c} teacher coTeacher={c.teacherId !== profile!.uid} />)}
           <button onClick={onNew} className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ide-border text-ide-muted transition hover:border-ide-accent hover:text-ide-fg">
             <Plus className="size-6" /> Nuova classe
           </button>
@@ -139,10 +147,12 @@ function TeacherClasses({ onNew }: { onNew: () => void }) {
   );
 }
 
-function ClassCard({ c, teacher }: { c: Pick<ClassRoom, 'id' | 'name'> & Partial<ClassRoom>; teacher?: boolean }) {
+function ClassCard({ c, teacher, coTeacher }: { c: Pick<ClassRoom, 'id' | 'name'> & Partial<ClassRoom>; teacher?: boolean; coTeacher?: boolean }) {
   const live = useQuery<LessonSession>(activeSessionsQuery(c.id), [c.id]);
   const navigate = useNavigate();
+  const { profile } = useAuth();
   const lesson = live.data[0];
+  const mine = !!lesson && lesson.teacherId === profile?.uid;
   return (
     <div className={`group relative flex min-h-36 flex-col overflow-hidden rounded-2xl border bg-ide-side transition hover:-translate-y-0.5 hover:shadow-xl ${c.archived ? 'opacity-60' : ''} ${lesson ? 'border-ide-ok/60' : 'border-ide-border'}`}>
       <div className="h-1.5" style={{ background: c.color ?? 'var(--ide-accent)' }} />
@@ -152,11 +162,13 @@ function ClassCard({ c, teacher }: { c: Pick<ClassRoom, 'id' | 'name'> & Partial
             <div className="truncate text-lg font-semibold">{c.name}</div>
             <div className="truncate text-sm text-ide-muted">{[c.subject, c.section, c.schoolYear].filter(Boolean).join(' · ') || (teacher ? 'Nessuna descrizione' : `con ${c.teacherName ?? ''}`)}</div>
           </div>
-          {c.archived && <span className="rounded bg-ide-active px-1.5 text-[10px] text-ide-muted">archiviata</span>}
+          {coTeacher && <span className="shrink-0 rounded bg-ide-accent/15 px-1.5 text-[10px] font-semibold text-ide-accent" title={`Classe di ${c.teacherName}`}>co-docente</span>}
+          {c.archived && <span className="shrink-0 rounded bg-ide-active px-1.5 text-[10px] text-ide-muted">archiviata</span>}
         </div>
         <div className="mt-auto flex items-center gap-3 pt-4 text-xs text-ide-dim">
           {!teacher && <span className="flex items-center gap-1"><BookOpen className="size-3.5" /> Apri la classe</span>}
           {teacher && c.joinCode && <span className="flex items-center gap-1 font-mono"><KeyRound className="size-3.5" /> {c.joinCode}</span>}
+          {coTeacher && <span className="truncate">con {c.teacherName}</span>}
         </div>
       </Link>
       {lesson && (
@@ -164,8 +176,8 @@ function ClassCard({ c, teacher }: { c: Pick<ClassRoom, 'id' | 'name'> & Partial
           onClick={() => navigate(`/lezione/${c.id}/${lesson.id}`)}
           className="flex items-center gap-2 border-t border-ide-ok/30 bg-ide-ok/10 px-4 py-2 text-left text-sm font-semibold text-ide-ok hover:bg-ide-ok/20"
         >
-          <span className="size-2 animate-pulse rounded-full bg-ide-ok" /> Lezione in corso: {lesson.title}
-          <span className="ml-auto flex items-center gap-1">{teacher ? 'Riprendi' : 'Entra'} <ArrowRight className="size-4" /></span>
+          <span className="size-2 shrink-0 animate-pulse rounded-full bg-ide-ok" /> <span className="min-w-0 truncate">Lezione in corso: {lesson.title}</span>
+          <span className="ml-auto flex shrink-0 items-center gap-1">{mine ? 'Riprendi' : 'Entra'} <ArrowRight className="size-4" /></span>
         </button>
       )}
     </div>
@@ -200,11 +212,11 @@ function StudentClasses() {
       <SectionHead icon={<BookOpen className="size-5" />} title={isTeacher ? 'Classi a cui partecipi' : 'Le mie classi'} />
       <form onSubmit={join} className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-ide-border bg-ide-side p-4">
         <Radio className="size-5 text-ide-accent" />
-        <div className="mr-2">
+        <div className="mr-2 min-w-0 flex-1 basis-48">
           <div className="font-semibold">Entra in una classe</div>
           <div className="text-xs text-ide-dim">Inserisci il codice che ti ha dato il docente</div>
         </div>
-        <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))} placeholder="ABC123" className="h-10 w-40 font-mono text-lg tracking-[0.2em]" aria-label="Codice classe" />
+        <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))} placeholder="ABC123" className="h-10 min-w-0 flex-1 font-mono text-lg tracking-[0.2em] sm:w-40 sm:flex-none" aria-label="Codice classe" />
         <Button type="submit" loading={busy} disabled={code.length < 4} className="h-10">Entra</Button>
       </form>
       {q.loading ? <Spinner /> : !q.data.length ? (

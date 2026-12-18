@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type DocumentData, type Query, type Timestamp,
 } from 'firebase/firestore';
 import { ref, set as rtSet, update as rtUpdate } from 'firebase/database';
@@ -17,8 +17,13 @@ export interface ClassRoom {
   section: string;
   schoolYear: string;
   description: string;
+  /** docente che ha creato la classe (proprietario) */
   teacherId: string;
   teacherName: string;
+  /** tutti i docenti della classe, proprietario compreso (assente nelle classi create prima dei co-docenti) */
+  teacherIds?: string[];
+  /** co-docenti aggiunti dal proprietario */
+  coTeachers?: Record<string, { name: string; email: string }>;
   joinCode: string;
   color: string;
   archived: boolean;
@@ -48,6 +53,7 @@ export interface Material {
   files: WsFile[];
   createdAt?: Timestamp;
 }
+export interface TeacherInvite { id: string; classId: string; className: string; email: string; invitedBy: string; invitedByName: string; createdAt?: Timestamp }
 export interface MyClassRef { id: string; name: string; teacherName: string; joinedAt?: Timestamp }
 
 export const CLASS_COLORS = ['#7c7ff5', '#22c55e', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#a855f7', '#ef4444'];
@@ -59,6 +65,10 @@ const uidOrThrow = () => {
 };
 
 const withId = <T,>(d: { id: string; data: () => DocumentData }) => ({ id: d.id, ...d.data() }) as T;
+
+/** Docenti della classe (proprietario + co-docenti). */
+export const classTeacherIds = (c: Pick<ClassRoom, 'teacherId' | 'teacherIds'>) => c.teacherIds?.length ? c.teacherIds : [c.teacherId];
+export const teachesClass = (c: Pick<ClassRoom, 'teacherId' | 'teacherIds'>, uid?: string | null) => !!uid && classTeacherIds(c).includes(uid);
 
 // ---------- hook generici ----------
 export function useQuery<T>(q: Query | null, deps: unknown[]): { data: T[]; loading: boolean; error: string | null } {
@@ -115,13 +125,13 @@ export async function createClass(input: Pick<ClassRoom, 'name' | 'subject' | 's
   const teacherId = uidOrThrow();
   const ref_ = doc(collection(db, 'classes'));
   const color = CLASS_COLORS[Math.floor(Math.random() * CLASS_COLORS.length)];
-  await setDoc(ref_, { ...input, teacherId, teacherName, joinCode: '', color, archived: false, createdAt: serverTimestamp() });
+  await setDoc(ref_, { ...input, teacherId, teacherName, teacherIds: [teacherId], coTeachers: {}, joinCode: '', color, archived: false, createdAt: serverTimestamp() });
   const code = await reserveCode(ref_.id, input.name, teacherName);
   await updateDoc(ref_, { joinCode: code });
   return ref_.id;
 }
 
-export const updateClass = (id: string, patch: Partial<Omit<ClassRoom, 'id' | 'teacherId'>>) => updateDoc(doc(db, 'classes', id), patch);
+export const updateClass = (id: string, patch: Partial<Omit<ClassRoom, 'id' | 'teacherId' | 'teacherIds' | 'coTeachers'>>) => updateDoc(doc(db, 'classes', id), patch);
 
 export async function regenerateCode(c: ClassRoom) {
   const code = await reserveCode(c.id, c.name, c.teacherName);
@@ -133,7 +143,10 @@ export async function regenerateCode(c: ClassRoom) {
 export async function deleteClass(c: ClassRoom) {
   const sub = async (name: string) => (await getDocs(collection(db, 'classes', c.id, name))).docs;
   const docs = [...(await sub('members')), ...(await sub('sessions')), ...(await sub('materials'))];
-  const invites = (await getDocs(query(collection(db, 'invites'), where('classId', '==', c.id), where('teacherId', '==', c.teacherId)))).docs;
+  const invites = [
+    ...(await getDocs(query(collection(db, 'invites'), where('classId', '==', c.id)))).docs,
+    ...(await getDocs(teacherInvitesQuery(c.id))).docs,
+  ];
   for (let i = 0; i < docs.length + invites.length; i += 400) {
     const b = writeBatch(db);
     [...docs, ...invites].slice(i, i + 400).forEach((d) => b.delete(d.ref));
@@ -144,9 +157,21 @@ export async function deleteClass(c: ClassRoom) {
 }
 
 export const teacherClassesQuery = (uid: string) => query(collection(db, 'classes'), where('teacherId', '==', uid));
+export const coTaughtClassesQuery = (uid: string) => query(collection(db, 'classes'), where('teacherIds', 'array-contains', uid));
+
+/** Classi in cui l'utente insegna: create da lui o in cui è co-docente. */
+export function useTeacherClasses(uid: string | null | undefined) {
+  const own = useQuery<ClassRoom>(uid ? teacherClassesQuery(uid) : null, [uid]);
+  const co = useQuery<ClassRoom>(uid ? coTaughtClassesQuery(uid) : null, [uid]);
+  const map = new Map<string, ClassRoom>();
+  [...own.data, ...co.data].forEach((c) => map.set(c.id, c));
+  // un errore sulle classi condivise non deve nascondere quelle proprie
+  return { data: [...map.values()], loading: own.loading || co.loading, error: own.error };
+}
 export const allClassesQuery = () => collection(db, 'classes');
 export const membersQuery = (cid: string) => collection(db, 'classes', cid, 'members');
-export const invitesQuery = (cid: string, teacherId: string) => query(collection(db, 'invites'), where('classId', '==', cid), where('teacherId', '==', teacherId));
+export const invitesQuery = (cid: string) => query(collection(db, 'invites'), where('classId', '==', cid));
+export const teacherInvitesQuery = (cid: string) => query(collection(db, 'teacherInvites'), where('classId', '==', cid));
 export const sessionsQuery = (cid: string) => collection(db, 'classes', cid, 'sessions');
 export const activeSessionsQuery = (cid: string) => query(collection(db, 'classes', cid, 'sessions'), where('active', '==', true));
 export const materialsQuery = (cid: string) => collection(db, 'classes', cid, 'materials');
@@ -171,6 +196,48 @@ export async function inviteEmails(c: ClassRoom, raw: string) {
 }
 
 export const cancelInvite = (id: string) => deleteDoc(doc(db, 'invites', id));
+
+// ---------- co-docenti ----------
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Il proprietario aggiunge un altro docente alla classe: entra al suo prossimo accesso all'area personale. */
+export async function inviteCoTeacher(c: ClassRoom, rawEmail: string, myName: string) {
+  const email = rawEmail.trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) throw new Error('Email non valida');
+  if (Object.values(c.coTeachers ?? {}).some((t) => t.email === email)) throw new Error('Questo docente fa già parte della classe');
+  const uid = uidOrThrow();
+  if (auth.currentUser?.email?.toLowerCase() === email) throw new Error('Sei già docente di questa classe');
+  // le classi create prima dei co-docenti non hanno ancora l'elenco dei docenti
+  if (!c.teacherIds?.length) await updateDoc(doc(db, 'classes', c.id), { teacherIds: [c.teacherId], coTeachers: c.coTeachers ?? {} });
+  await setDoc(doc(db, 'teacherInvites', `${c.id}_${email}`), {
+    classId: c.id, className: c.name, email, invitedBy: uid, invitedByName: myName, createdAt: serverTimestamp(),
+  });
+}
+export const cancelTeacherInvite = (id: string) => deleteDoc(doc(db, 'teacherInvites', id));
+
+/** Toglie un co-docente dalla classe (o il co-docente lascia la classe). */
+export async function removeCoTeacher(classId: string, uid: string) {
+  await updateDoc(doc(db, 'classes', classId), { teacherIds: arrayRemove(uid), [`coTeachers.${uid}`]: deleteField() });
+}
+
+/** Un docente accetta gli inviti come co-docente ricevuti sulla sua email. */
+export async function acceptTeacherInvites(u: User, p: Profile) {
+  if (!u.emailVerified || !u.email || (p.role !== 'teacher' && p.role !== 'master')) return [];
+  const snap = await getDocs(query(collection(db, 'teacherInvites'), where('email', '==', u.email.toLowerCase())));
+  const joined: string[] = [];
+  for (const d of snap.docs) {
+    const inv = withId<TeacherInvite>(d);
+    try {
+      await updateDoc(doc(db, 'classes', inv.classId), {
+        teacherIds: arrayUnion(u.uid),
+        [`coTeachers.${u.uid}`]: { name: p.name, email: p.email },
+      });
+      joined.push(inv.className);
+    } catch { /* classe eliminata o invito non più valido */ }
+    await deleteDoc(d.ref).catch(() => {});
+  }
+  return joined;
+}
 
 // ---------- studenti ----------
 async function addMembership(classId: string, p: Profile, via: 'code' | 'invite', code?: string) {
@@ -222,23 +289,35 @@ export async function leaveClass(cid: string) {
 export async function createLesson(c: ClassRoom, input: { title: string; language: string; mode: 'view' | 'edit' }) {
   const teacherId = uidOrThrow();
   const sref = doc(collection(db, 'classes', c.id, 'sessions'));
-  const members = (await getDocs(membersQuery(c.id))).docs.map((d) => d.id);
+  // studenti + gli altri docenti della classe, che possono seguire la lezione
+  const members = [...(await getDocs(membersQuery(c.id))).docs.map((d) => d.id), ...classTeacherIds(c).filter((t) => t !== teacherId)];
+  const me = await getDoc(doc(db, 'users', teacherId)).catch(() => null);
+  const teacherName = (me?.data() as Profile | undefined)?.name ?? c.teacherName;
   await rtSet(ref(rtdb, `rooms/${sref.id}/meta`), {
     teacher: teacherId, classId: c.id, mode: input.mode, active: true,
     members: Object.fromEntries(members.map((m) => [m, true])),
   });
   await setDoc(sref, {
     classId: c.id, title: input.title, language: input.language, mode: input.mode, active: true,
-    teacherId, teacherName: c.teacherName, startedAt: serverTimestamp(),
+    teacherId, teacherName, startedAt: serverTimestamp(),
   });
   return sref.id;
 }
 
 /** Tiene allineato l'elenco degli studenti ammessi alla stanza (chi entra a lezione iniziata). */
 export function syncLessonMembers(classId: string, sessionId: string) {
-  return onSnapshot(membersQuery(classId), (snap) => {
-    void rtSet(ref(rtdb, `rooms/${sessionId}/meta/members`), Object.fromEntries(snap.docs.map((d) => [d.id, true]))).catch(() => {});
+  let students: string[] = [];
+  let teachers: string[] = [];
+  const push = () => {
+    const me = auth.currentUser?.uid;
+    const all = [...students, ...teachers.filter((t) => t !== me)];
+    void rtSet(ref(rtdb, `rooms/${sessionId}/meta/members`), Object.fromEntries(all.map((id) => [id, true]))).catch(() => {});
+  };
+  const off1 = onSnapshot(membersQuery(classId), (snap) => { students = snap.docs.map((d) => d.id); push(); }, () => {});
+  const off2 = onSnapshot(doc(db, 'classes', classId), (snap) => {
+    if (snap.exists()) { teachers = classTeacherIds(snap.data() as ClassRoom); push(); }
   }, () => {});
+  return () => { off1(); off2(); };
 }
 
 export async function setLessonMode(classId: string, sessionId: string, mode: 'view' | 'edit') {

@@ -9,7 +9,7 @@ import { setSettings, useSettings } from '../lib/settings';
 import { duplicateProject } from '../lib/projects';
 import { toast } from '../lib/toast';
 import { useAuth } from '../lib/auth';
-import { addMaterial, createLesson, teacherClassesQuery, useQuery, type ClassRoom } from '../lib/school';
+import { addMaterial, createLesson, useTeacherClasses, type ClassRoom } from '../lib/school';
 import { useDialog } from '../components/dialogs';
 import { School, BookOpen, Link as LinkIcon } from 'lucide-react';
 
@@ -267,7 +267,7 @@ function ClassShare({ onPublish }: { onPublish: (c: ClassRoom) => void }) {
   const { ws } = useIde();
   const st = useWs((s) => s);
   const { profile } = useAuth();
-  const classes = useQuery<ClassRoom>(profile ? teacherClassesQuery(profile.uid) : null, [profile?.uid]);
+  const classes = useTeacherClasses(profile?.uid);
   const list = classes.data.filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name));
   const [cid, setCid] = useState('');
   const [busy, setBusy] = useState(false);
