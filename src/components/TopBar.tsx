@@ -10,7 +10,7 @@ import { InstallButton } from './InstallButton';
 export function Logo({ small }: { small?: boolean }) {
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Codium, pagina iniziale">
-      <LogoMark size={small ? 28 : 32} />
+      <LogoMark size={small ? 28 : 32} className="text-ide-fg" />
       <span className={`font-bold tracking-tight max-[420px]:hidden ${small ? 'text-base' : 'text-lg'}`}>Codium</span>
     </Link>
   );

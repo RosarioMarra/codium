@@ -53,7 +53,7 @@ export default function Landing() {
 function Logo({ light }: { light?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label="Codium, pagina iniziale">
-      <LogoMark size={32} />
+      <LogoMark size={32} className={light ? 'text-white' : 'text-slate-800'} />
       <span className={`text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>Codium</span>
     </Link>
   );

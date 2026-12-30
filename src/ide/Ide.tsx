@@ -345,7 +345,7 @@ export default function Ide({ ws }: { ws: Workspace }) {
         {!zen && (
           <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-ide-border bg-ide-bar px-2 md:h-10 md:gap-2">
             <Link to="/progetti" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Tutti i progetti">
-              <LogoMark size={24} />
+              <LogoMark size={24} className="text-ide-fg" />
             </Link>
             <button onClick={() => void renameProject()} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-ide-hover" title="Rinomina progetto">
               <span className="size-2.5 shrink-0 rounded-sm" style={{ background: lang.color }} />
